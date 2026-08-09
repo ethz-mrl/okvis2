@@ -761,12 +761,12 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
         it->cameraIdx = camIndex;
         it->frameId = multiFrame->id();
         it->landmarkId = multiFrame->landmarkId(camIndex, k);
-        if (estimator_.isLandmarkAdded(LandmarkId(it->landmarkId)) &&
+        if (estimator_.isLandmarkAdded(it->landmarkId) &&
             estimator_.isObserved(KeypointIdentifier(it->frameId, camIndex, k))) {
-          estimator_.getLandmark(LandmarkId(it->landmarkId), landmark);
+          estimator_.getLandmark(it->landmarkId, landmark);
           it->landmark_W = landmark.point;
           it->classification = landmark.classification;
-          if (estimator_.isLandmarkInitialised(LandmarkId(it->landmarkId)))
+          if (estimator_.isLandmarkInitialised(it->landmarkId))
             it->isInitialized = true;
           else
             it->isInitialized = false;

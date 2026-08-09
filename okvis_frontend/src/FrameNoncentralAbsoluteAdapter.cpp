@@ -99,13 +99,13 @@ opengv::absolute_pose::FrameNoncentralAbsoluteAdapter::FrameNoncentralAbsoluteAd
         break;
     }
     for (size_t k = 0; k < numK; ++k) {
-      uint64_t lmId = frame->landmarkId(im, k);
+      okvis::LandmarkId lmId = frame->landmarkId(im, k);
 
       // check if in the map and good enough
-      if (lmId == 0 || !estimator.isLandmarkAdded(okvis::LandmarkId(lmId)))
+      if (!lmId || !estimator.isLandmarkAdded(lmId))
         continue;
       okvis::MapPoint2 landmark;
-      estimator.getLandmark(okvis::LandmarkId(lmId), landmark);
+      estimator.getLandmark(lmId, landmark);
       if (landmark.observations.size() < 2)
         continue;
 

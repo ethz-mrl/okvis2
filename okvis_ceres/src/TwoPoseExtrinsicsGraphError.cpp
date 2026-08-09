@@ -139,7 +139,7 @@ bool TwoPoseExtrinsicsGraphError::compute() {
     b1.setZero();
 
     // landmark processed:
-    const uint64_t id1 = observations.first;
+    const LandmarkId id1 = observations.first;
     const ParameterBlockInfo<4> &info1 = landmarkParameterBlockInfos_.at(
       landmarkParameterBlockId2idx_.at(id1));
     const Eigen::Vector4d hp_W(info1.parameters[0],
@@ -371,13 +371,13 @@ bool TwoPoseExtrinsicsGraphError::convertToReprojectionErrors(std::vector<Observ
       }
 
       // see if landmark already present
-      const uint64_t landmarkId = observation.hPoint->id();
+      const LandmarkId landmarkId(observation.hPoint->id());
       std::shared_ptr<HomogeneousPointParameterBlock> landmark;
       // change landmark coordinate to world
       Eigen::Vector4d hp_W = T_WS0 * landmarks_.at(landmarkId);
       observation.hPoint.reset(
         new ceres::HomogeneousPointParameterBlock(hp_W,
-                                                  landmarkId,
+                                                  landmarkId.value(),
                                                   observation.hPoint->initialized()));
         // finally add observation
         observations.push_back(observation);

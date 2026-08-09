@@ -21,6 +21,7 @@ endif()
 set(LIB_NAME okvis_cv)
 add_library(${LIB_NAME}
   include/okvis/Frame.hpp
+  include/okvis/FrameTypedefs.hpp
   include/okvis/MultiFrame.hpp
   include/okvis/implementation/Frame.hpp
   include/okvis/implementation/MultiFrame.hpp

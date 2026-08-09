@@ -275,7 +275,7 @@ const unsigned char * MultiFrame::keypointDescriptor(size_t cameraIdx,
 
 // Set the landmark ID
 bool MultiFrame::setLandmarkId(size_t cameraIdx, size_t keypointIdx,
-                               uint64_t landmarkId)
+                               LandmarkId landmarkId)
 {
   OKVIS_ASSERT_TRUE_DBG(Exception, cameraIdx < frames_.size(), "Out of range")
   return frames_[cameraIdx].setLandmarkId(keypointIdx, landmarkId);
@@ -288,7 +288,7 @@ bool MultiFrame::setLandmark(size_t cameraIdx, size_t keypointIdx,
 }
 
 // Access the landmark ID
-uint64_t MultiFrame::landmarkId(size_t cameraIdx, size_t keypointIdx) const
+LandmarkId MultiFrame::landmarkId(size_t cameraIdx, size_t keypointIdx) const
 {
   OKVIS_ASSERT_TRUE_DBG(Exception, cameraIdx < frames_.size(), "Out of range")
   return frames_[cameraIdx].landmarkId(keypointIdx);

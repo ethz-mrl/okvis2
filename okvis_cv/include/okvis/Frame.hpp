@@ -59,6 +59,7 @@
 #endif
 #pragma GCC diagnostic pop
 
+#include <okvis/FrameTypedefs.hpp>
 #include <okvis/Time.hpp>
 #include <okvis/assert_macros.hpp>
 #include "okvis/cameras/CameraBase.hpp"
@@ -212,7 +213,7 @@ class Frame
   /// @param[in] keypointIdx The requested keypoint's index.
   /// @param[in] landmarkId The landmark Id.
   /// \return whether or not the operation was successful.
-  inline bool setLandmarkId(size_t keypointIdx, uint64_t landmarkId);
+  inline bool setLandmarkId(size_t keypointIdx, LandmarkId landmarkId);
 
   /// \brief Set the landmark.
   /// @param[in] keypointIdx The requested keypoint's index.
@@ -224,7 +225,7 @@ class Frame
   /// \brief Access the landmark ID.
   /// @param[in] keypointIdx The requested keypoint's index.
   /// \return The landmark Id.
-  inline uint64_t landmarkId(size_t keypointIdx) const;
+  inline LandmarkId landmarkId(size_t keypointIdx) const;
 
   /// \brief Get the landmark.
   /// @param[in] keypointIdx The requested keypoint's index.
@@ -269,7 +270,7 @@ class Frame
   std::vector<bool> backProjectionsValid_; ///< Also need to chache if back-projections are valid.
   cv::Mat descriptors_;  ///< we store the descriptors using OpenCV's matrices
   cv::Mat classifications_; ///< per keypoint classification.
-  std::vector<uint64_t> landmarkIds_;  ///< landmark Id, if associated -- 0 otherwise
+  std::vector<LandmarkId> landmarkIds_;  ///< landmark Id, if associated -- 0 otherwise
   std::vector<Eigen::Vector4d, Eigen::aligned_allocator<Eigen::Vector4d>> landmarks_; ///< pos in C.
   std::vector<bool> landmarkInitialisations_; ///< Store landmark initialisation stati.
   std::atomic_bool isClassified_; ///< Store if classified (yet).

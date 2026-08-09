@@ -5,7 +5,6 @@ find_package(glog REQUIRED)
 
 set(LIB_NAME okvis_common)
 add_library(${LIB_NAME}
-  include/okvis/FrameTypedefs.hpp
   include/okvis/Measurements.hpp
   include/okvis/Parameters.hpp
   include/okvis/ViFrontendInterface.hpp

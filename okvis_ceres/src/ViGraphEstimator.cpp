@@ -188,7 +188,7 @@ bool ViGraphEstimator::mergeLandmark(LandmarkId fromId, LandmarkId intoId,
     state.observations[observation.first] = observation.second;
 
     multiFrames.at(StateId(observation.first.frameId))->setLandmarkId(
-          observation.first.cameraIndex, observation.first.keypointIndex, intoId.value());
+          observation.first.cameraIndex, observation.first.keypointIndex, intoId);
   }
 
   // also actually remove landmark
@@ -457,16 +457,16 @@ bool ViGraphEstimator::convertToPoseGraphMst(
 
     // find the landmarks observed in *both* frames
     std::map<KeypointIdentifier, Observation> referenceObservations = referenceState.observations;
-    std::set<uint64_t> referenceLandmarks;
+    std::set<LandmarkId> referenceLandmarks;
     for(auto observation : referenceObservations) {
-      referenceLandmarks.insert(observation.second.landmarkId.value());
+      referenceLandmarks.insert(observation.second.landmarkId);
     }
     std::map<KeypointIdentifier, Observation> otherObservations = otherState.observations;
-    std::set<uint64_t> otherLandmarks;
+    std::set<LandmarkId> otherLandmarks;
     for(auto observation : otherObservations) {
-      otherLandmarks.insert(observation.second.landmarkId.value());
+      otherLandmarks.insert(observation.second.landmarkId);
     }
-    std::set<uint64_t> landmarksConsidered1;
+    std::set<LandmarkId> landmarksConsidered1;
     std::set_intersection(referenceLandmarks.begin(), referenceLandmarks.end(),
                           otherLandmarks.begin(), otherLandmarks.end(),
                           std::inserter(landmarksConsidered1,landmarksConsidered1.begin()));
@@ -474,23 +474,22 @@ bool ViGraphEstimator::convertToPoseGraphMst(
     // find an adaptive threshold for badly observable depth
     std::vector<std::pair<double, LandmarkId>> qualities;
     for(auto lm : landmarksConsidered1) {
-      qualities.push_back(std::pair<double, LandmarkId>(
-                            landmarks_.at(LandmarkId(lm)).quality, LandmarkId(lm)));
+      qualities.push_back(std::pair<double, LandmarkId>(landmarks_.at(lm).quality, lm));
     }
     //double qualityThreshold = 0.0001;
-    std::set<uint64_t> landmarksConsidered;
+    std::set<LandmarkId> landmarksConsidered;
     if(qualities.size()>=10) {
       std::sort(qualities.begin(),qualities.end());
     }
     for(auto q : qualities) {
-      landmarksConsidered.insert(q.second.value());
+      landmarksConsidered.insert(q.second);
     }
 
     // add observations to both states and remove them in the graph
     for(auto observation : referenceObservations) {
       Landmark & landmark = landmarks_.at(observation.second.landmarkId);
       // check if observation needs to be considered
-      if(landmarksConsidered.count(observation.second.landmarkId.value())==0) {
+      if(landmarksConsidered.count(observation.second.landmarkId)==0) {
         if(!keepReferenceState) {
           removeObservation(observation.first);
           removedObservations->push_back(observation.first);
@@ -516,7 +515,7 @@ bool ViGraphEstimator::convertToPoseGraphMst(
     for(auto observation : otherObservations) {
       Landmark & landmark = landmarks_.at(observation.second.landmarkId);
       // check if observation needs to be considered
-      if(landmarksConsidered.count(observation.second.landmarkId.value())==0) {
+      if(landmarksConsidered.count(observation.second.landmarkId)==0) {
         if(!keepOtherState) {
           removeObservation(observation.first);
           removedObservations->push_back(observation.first);
@@ -663,16 +662,16 @@ bool ViGraphEstimator::obtainPoseGraphMst(
 
     // find the landmarks observed in *both* frames
     std::map<KeypointIdentifier, Observation> referenceObservations = referenceState.observations;
-    std::set<uint64_t> referenceLandmarks;
+    std::set<LandmarkId> referenceLandmarks;
     for(auto observation : referenceObservations) {
-      referenceLandmarks.insert(observation.second.landmarkId.value());
+      referenceLandmarks.insert(observation.second.landmarkId);
     }
     std::map<KeypointIdentifier, Observation> otherObservations = otherState.observations;
-    std::set<uint64_t> otherLandmarks;
+    std::set<LandmarkId> otherLandmarks;
     for(auto observation : otherObservations) {
-      otherLandmarks.insert(observation.second.landmarkId.value());
+      otherLandmarks.insert(observation.second.landmarkId);
     }
-    std::set<uint64_t> landmarksConsidered;
+    std::set<LandmarkId> landmarksConsidered;
     std::set_intersection(referenceLandmarks.begin(), referenceLandmarks.end(),
                           otherLandmarks.begin(), otherLandmarks.end(),
                           std::inserter(landmarksConsidered,landmarksConsidered.begin()));
@@ -681,7 +680,7 @@ bool ViGraphEstimator::obtainPoseGraphMst(
     for(auto observation : referenceObservations) {
       Landmark & landmark = landmarks_.at(observation.second.landmarkId);
       // check if observation needs to be considered
-      if(landmarksConsidered.count(observation.second.landmarkId.value())==0) {
+      if(landmarksConsidered.count(observation.second.landmarkId)==0) {
         continue;
       }
       twoPoseLink.errorTerm->addObservation(
@@ -693,7 +692,7 @@ bool ViGraphEstimator::obtainPoseGraphMst(
     for(auto observation : otherObservations) {
       Landmark & landmark = landmarks_.at(observation.second.landmarkId);
       // check if observation needs to be considered
-      if(landmarksConsidered.count(observation.second.landmarkId.value())==0) {
+      if(landmarksConsidered.count(observation.second.landmarkId)==0) {
         continue;
       }
       twoPoseLink.errorTerm->addObservation(
