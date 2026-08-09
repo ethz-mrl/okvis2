@@ -51,6 +51,7 @@
 #pragma GCC diagnostic pop
 #pragma GCC diagnostic pop
 #include <Eigen/Dense>
+#include <okvis/FrameTypedefs.hpp>
 #include <okvis/Time.hpp>
 #include <okvis/kinematics/Transformation.hpp>
 
@@ -152,7 +153,7 @@ struct CameraData {
 /// \brief Keypoint measurement.
 struct KeypointData {
   std::vector<cv::KeyPoint> keypoints;  ///< Keypoints.
-  std::vector<long unsigned int> landmarkIds; ///< Associated landmark IDs.
+  std::vector<LandmarkId> landmarkIds; ///< Associated landmark IDs.
   cv::Mat descriptors;  ///< Keypoint descriptors.
 };
 /// \brief Frame measurement.

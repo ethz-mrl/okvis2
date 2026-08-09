@@ -114,7 +114,7 @@ class TwoPoseGraphError : public ErrorInterface {
 
   /// @brief Obtain all the landmarks held in here.
   /// @param[out] landmarks The landmarks.
-  void getLandmarks(std::set<uint64_t> & landmarks) const;
+  void getLandmarks(std::set<LandmarkId> & landmarks) const;
 
   /// @brief Convert this relative pose error back into observations.
   /// @param[out] observations The observations originally passed.
@@ -180,7 +180,7 @@ class TwoPoseGraphError : public ErrorInterface {
   AlignedVector<ParameterBlockInfo<4>> landmarkParameterBlockInfos_; ///< Landmark Parameter infos.
 
   /// \brief Maps parameter block Ids to index
-  std::map<uint64_t, size_t> landmarkParameterBlockId2idx_;  ///< Maps parameter block Ids to index
+  std::map<LandmarkId, size_t> landmarkParameterBlockId2idx_;  ///< Maps parameter block Ids to index
   size_t extrinsicsSize_ = 0; ///< Size of extrinsics block.
   size_t sparseSize_ = 0; ///< Size of sparse part (landmarks).
 
@@ -192,8 +192,8 @@ class TwoPoseGraphError : public ErrorInterface {
   size_t numCams_ = 0;  ///< The number of cameras on the rig.
   bool stayConst_ = true;  ///< If true, the reference and other state extrinsics are the same.
 
-  std::map<uint64_t, std::vector<Observation>> observations_; ///< Stores the added observations.
-  AlignedMap<uint64_t, Eigen::Vector4d> landmarks_; ///< Landmarks in S0 coordinates.
+  std::map<LandmarkId, std::vector<Observation>> observations_; ///< Stores the added observations.
+  AlignedMap<LandmarkId, Eigen::Vector4d> landmarks_; ///< Landmarks in S0 coordinates.
 
   kinematics::Transformation linearisationPoint_T_S0S1_; ///< Relative poses
   std::vector<std::shared_ptr<kinematics::Transformation>> linearisationPoints_T_SC_; ///< Extins.

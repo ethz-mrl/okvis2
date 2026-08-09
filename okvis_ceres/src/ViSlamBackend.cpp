@@ -177,10 +177,10 @@ double ViSlamBackend::trackingQuality(StateId id) const
     cv::KeyPoint keypoint;
     for (size_t k = 0; k < num; ++k) {
       frame->getCvKeypoint(im, k, keypoint);
-      uint64_t lmId = frame->landmarkId(im, k);
-      if (lmId != 0 && realtimeGraph_.landmarkExists(LandmarkId(lmId))) {
+      LandmarkId lmId = frame->landmarkId(im, k);
+      if (lmId && realtimeGraph_.landmarkExists(lmId)) {
         // make sure these are observed elsewhere
-        for(const auto & obs : realtimeGraph_.landmarks_.at(LandmarkId(lmId)).observations) {
+        for(const auto & obs : realtimeGraph_.landmarks_.at(lmId).observations) {
           if(obs.first.frameId != id.value()) {
             matchedPoints++;
             cv::circle(matchesImg.at(im), keypoint.pt*0.1, int(radius), cv::Scalar(255),
@@ -278,7 +278,7 @@ bool ViSlamBackend::removeObservation(StateId stateId, size_t camIdx,
     fullGraph_.removeObservation(kid);
   }
   bool success = realtimeGraph_.removeObservation(kid);
-  multiFrames_.at(stateId)->setLandmarkId(camIdx, keypointIdx, 0);
+  multiFrames_.at(stateId)->setLandmarkId(camIdx, keypointIdx, LandmarkId());
   return success;
 }
 
@@ -292,11 +292,11 @@ bool ViSlamBackend::convertToPoseGraphMst(const std::set<StateId> & framesToConv
     MultiFramePtr mFrame = multiFrames_.at(pose);
     for(size_t i=0; i<mFrame->numFrames(); ++i) {
       for(size_t k=0; k<mFrame->numKeypoints(i); ++k) {
-        uint64_t lmId = mFrame->landmarkId(i,k);
-        if(lmId && realtimeGraph_.landmarkExists(LandmarkId(lmId))) {
-          Eigen::Vector4d landmark = realtimeGraph_.landmark(LandmarkId(lmId));
+        LandmarkId lmId = mFrame->landmarkId(i,k);
+        if(lmId && realtimeGraph_.landmarkExists(lmId)) {
+          Eigen::Vector4d landmark = realtimeGraph_.landmark(lmId);
           mFrame->setLandmark(i, k, T_SW*landmark,
-                              realtimeGraph_.isLandmarkInitialised(LandmarkId(lmId)));
+                              realtimeGraph_.isLandmarkInitialised(lmId));
         }
       }
     }
@@ -1669,7 +1669,8 @@ int ViSlamBackend::cleanUnobservedLandmarks() {
     for(const auto & obs : rem.second) {
       // note: it can happen (rarely) that a landmark gets cleaned but then re-added,
       // so the respective frame observations might be missed in the synchronisation.
-      multiFrame(StateId(obs.frameId))->setLandmarkId(obs.cameraIndex, obs.keypointIndex, 0);
+      multiFrame(StateId(obs.frameId))->setLandmarkId(obs.cameraIndex, obs.keypointIndex,
+                                                       LandmarkId());
     }
   }
   if(isLoopClosing_ || isLoopClosureAvailable_) {
@@ -1699,7 +1700,7 @@ bool ViSlamBackend::mergeLandmark(const LandmarkId &fromId, const LandmarkId &in
     multiFrames_.at(StateId(observation.first.frameId))
       ->setLandmarkId(observation.first.cameraIndex,
                       observation.first.keypointIndex,
-                      intoId.value());
+                      intoId);
   }
 
   if (isLoopClosing_ || isLoopClosureAvailable_) {
@@ -1750,7 +1751,7 @@ int ViSlamBackend::mergeLandmarks(std::vector<LandmarkId> fromIds, std::vector<L
     auto observations = realtimeGraph_.landmarks_.at(intoIds.at(i)).observations;
     for(const auto & observation : observations) {
       multiFrames_.at(StateId(observation.first.frameId))->setLandmarkId(
-            observation.first.cameraIndex, observation.first.keypointIndex, intoIds.at(i).value());
+            observation.first.cameraIndex, observation.first.keypointIndex, intoIds.at(i));
     }
   }
 
@@ -1979,7 +1980,7 @@ bool ViSlamBackend::saveMap(std::string path)
     for(const auto & obs : state.second.observations) {
       const auto & landmark = fullGraph_.landmarks_.at(obs.second.landmarkId);
       if(landmark.quality > 0.001) {
-        file << obs.first.keypointIndex << "," << obs.second.landmarkId.value() << ","; // kpt&lm ID
+        file << obs.first.keypointIndex << "," << obs.second.landmarkId << ","; // kpt&lm ID
         Eigen::Vector4d hposition = landmark.hPoint->estimate();
         Eigen::Vector3d position = hposition.head<3>()/hposition[3];
         file << position[0] << "," << position[1] << "," << position[2] << ","; // lm 3D pos redund.
@@ -2420,9 +2421,9 @@ double ViSlamBackend::overlapFraction(const MultiFramePtr frameA,
         frames[f]->getCvKeypoint(im, k, keypoint);
         cv::circle(detectionsImg[f].at(im), keypoint.pt*0.1, int(radius), cv::Scalar(255),
                    cv::FILLED);
-        uint64_t lmId = frames[f]->landmarkId(im, k);
-        if (lmId != 0) {
-          landmarks[f].insert(LandmarkId(lmId));
+        LandmarkId lmId = frames[f]->landmarkId(im, k);
+        if (lmId) {
+          landmarks[f].insert(lmId);
         }
       }
     }
@@ -2450,7 +2451,7 @@ double ViSlamBackend::overlapFraction(const MultiFramePtr frameA,
       const double radius = double(std::min(rows,cols))*kptradius_;
       for (size_t k = 0; k < num; ++k) {
         frames[f]->getCvKeypoint(im, k, keypoint);
-        if (matches.count(LandmarkId(frames[f]->landmarkId(im, k)))) {
+        if (matches.count(frames[f]->landmarkId(im, k))) {
           cv::circle(matchesImg[f].at(im), keypoint.pt*0.1, int(radius), cv::Scalar(255),
                      cv::FILLED);
         }

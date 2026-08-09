@@ -284,14 +284,14 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
   AlignedMap<LandmarkId, Eigen::Vector4d> landmarks;
   int ctr = 0;
   opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter::Points points;
-  std::map<KeypointIdentifier, uint64_t> matches;
+  std::map<KeypointIdentifier, LandmarkId> matches;
 
   // find matchable points
   TimerSwitchable loopClosureDescriptorMatchingTimer("2.04 loop closure descriptor matching");
   for (size_t im = 0; im < params.nCameraSystem.numCameras(); ++im) {
     for (size_t kOld = 0; kOld < oldFrame->numKeypoints(im); ++kOld) {
-      uint64_t lmId = oldFrame->landmarkId(im, kOld);
-      if (lmId == 0) {
+      LandmarkId lmId = oldFrame->landmarkId(im, kOld);
+      if (!lmId) {
         continue;
       }
       // get the 3D points / descriptors from old frame
@@ -317,13 +317,13 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
         }
       }
 #endif
-      auto iter = descriptors.find(LandmarkId(lmId));
+      auto iter = descriptors.find(lmId);
       if (iter != descriptors.end()) {
         // just add descriptor
         iter->second.push_back(oldDescripor);
       } else {
-        descriptors[LandmarkId(lmId)].push_back(oldDescripor);
-        landmarks[LandmarkId(lmId)] = landmark;
+        descriptors[lmId].push_back(oldDescripor);
+        landmarks[lmId] = landmark;
       }
     }
   }
@@ -351,8 +351,8 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
       if (distMin < briskMatchingThreshold_) {
         ctr++;
         const KeypointIdentifier kid(framesInOut->id(), im, kMin);
-        points[iter->first.value()] = iter->second;
-        matches[kid] = iter->first.value();
+        points[iter->first] = iter->second;
+        matches[kid] = iter->first;
       }
     }
   }
@@ -484,16 +484,17 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
       size_t camIdx = size_t(adapter.camIndex(k));
       size_t keypointIdx = size_t(adapter.keypointIndex(k));
       KeypointIdentifier kid(frameId, camIdx, keypointIdx);
-      uint64_t lmId = matches.at(kid);
+      LandmarkId lmId = matches.at(kid);
+      const size_t solverId = lmId.value() + landmarkIdOffset;
       std::shared_ptr<ceres::ParameterBlock> landmark;
-      if (!lms.count(lmId + landmarkIdOffset)) {
+      if (!lms.count(solverId)) {
         landmark.reset(
-          new ceres::HomogeneousPointParameterBlock(points.at(lmId), lmId + landmarkIdOffset));
+          new ceres::HomogeneousPointParameterBlock(points.at(lmId), solverId));
         quickSolver.AddParameterBlock(landmark->parameters(), 4, &homogeneousPointParameterisation);
         quickSolver.SetParameterBlockConstant(landmark->parameters());
-        lms[lmId + landmarkIdOffset] = landmark;
+        lms[solverId] = landmark;
       } else {
-        landmark = lms.at(lmId + landmarkIdOffset);
+        landmark = lms.at(solverId);
       }
       Eigen::Vector2d kp;
       if (framesInOut->getKeypoint(camIdx, keypointIdx, kp)) {
@@ -1159,7 +1160,7 @@ bool Frontend::doWeNeedANewKeyframe(const Estimator &estimator,
   size_t numKeypoints = 0;
 
   // go through all the frames and try to match the initialized keypoints
-  std::set<uint64_t> lmIds;
+  std::set<LandmarkId> lmIds;
   for (size_t im = 0; im < currentFrame->numFrames(); ++im) {
     if(currentFrame->image(im).empty())
       continue;
@@ -1176,8 +1177,8 @@ bool Frontend::doWeNeedANewKeyframe(const Estimator &estimator,
     for (size_t k = 0; k < numB; ++k) {
       currentFrame->getCvKeypoint(im, k, keypoint);
       cv::circle(detections, keypoint.pt*0.1, int(radius), cv::Scalar(255), cv::FILLED);
-      uint64_t lmId = currentFrame->landmarkId(im, k);
-      if (lmId != 0) {
+      LandmarkId lmId = currentFrame->landmarkId(im, k);
+      if (lmId) {
         cv::circle(matches, keypoint.pt*0.1, int(radius), cv::Scalar(255), cv::FILLED);
         lmIds.insert(lmId);
       }
@@ -1227,8 +1228,8 @@ bool Frontend::doWeNeedANewKeyframe(const Estimator &estimator,
       for (size_t k = 0; k < numB; ++k) {
         otherFrame->getCvKeypoint(im, k, keypoint);
         cv::circle(detections, keypoint.pt*0.1, int(radius), cv::Scalar(255), cv::FILLED);
-        uint64_t lmId = otherFrame->landmarkId(im, k);
-        if (lmId != 0 && lmIds.count(lmId)) {
+        LandmarkId lmId = otherFrame->landmarkId(im, k);
+        if (lmId && lmIds.count(lmId)) {
           cv::circle(matches, keypoint.pt*0.1, int(radius), cv::Scalar(255), cv::FILLED);
         }
       }
@@ -1489,17 +1490,17 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
 
     // now insert observations
     for(size_t k = 0; k < numKeypoints; ++k) {
-      uint64_t previousId = multiFrame->landmarkId(im,k);
+      LandmarkId previousId = multiFrame->landmarkId(im,k);
       if(lmIds[k].isInitialised()) {
 
         if(previousId && loopClosureLandmarksToUseExclusively) {
           // remove
           estimator.removeObservation(StateId(currentFrameId), im, k);
-          oldIds.push_back(LandmarkId(previousId));
+          oldIds.push_back(previousId);
           newIds.push_back(lmIds[k]);
         }
 
-        multiFrame->setLandmarkId(im, k, lmIds[k].value());
+        multiFrame->setLandmarkId(im, k, lmIds[k]);
         estimator.addObservation<CAMERA_GEOMETRY>(
               lmIds[k], StateId(currentFrameId), im, k);
         if (landmarksToMatch[lmIds[k]].ignore) {
@@ -1601,13 +1602,13 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
 
     // now insert observations
     for(size_t k = 0; k < numKeypoints; ++k) {
-      uint64_t previousId = multiFrame->landmarkId(im,k);
+      LandmarkId previousId = multiFrame->landmarkId(im,k);
       if(lmIds[k].isInitialised()) {
 
         if(previousId && loopClosureLandmarksToUseExclusively) {
           // remove
           estimator.removeObservation(StateId(currentFrameId), im, k);
-          oldIds.push_back(LandmarkId(previousId));
+          oldIds.push_back(previousId);
           newIds.push_back(lmIds[k]);
         }
 
@@ -1659,7 +1660,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
         }
 
         // accept and set observation
-        multiFrame->setLandmarkId(im, k, lmIds[k].value());
+        multiFrame->setLandmarkId(im, k, lmIds[k]);
         estimator.addObservation<CAMERA_GEOMETRY>(
             lmIds[k], StateId(currentFrameId), im, k);
         if (landmarksToMatch[lmIds[k]].ignore) {
@@ -1732,7 +1733,7 @@ void Frontend::matchToMapByThread(
     Eigen::Vector2d keypoint;
     multiFrame->getKeypoint(im, k, keypoint);
     keypoints.col(k) = keypoint;
-    const uint64_t previousId = multiFrame->landmarkId(im,k);
+    const LandmarkId previousId = multiFrame->landmarkId(im,k);
     if(previousId&&!loopClosureLandmarksToUseExclusively) {
       use[k] = false; // I don't remember why this could happen -- just being paranoid.
       continue; // already matched
@@ -1810,14 +1811,14 @@ void Frontend::matchToMapByThreadUnitialised(
   const size_t endK = threadIdx+1 == numThreads ? numKeypoints : startK + segment;
   const uchar* ddata = multiFrame->keypointDescriptor(im, 0);
   Eigen::Matrix3Xd e_Ws(3,numKeypoints);
-  std::vector<uint64_t> previousIds(numKeypoints,0);
+  std::vector<LandmarkId> previousIds(numKeypoints);
   std::vector<bool> use(numKeypoints,false);
   for(size_t k = startK; k < endK; k++) {
     Eigen::Vector3d e1_C;
     if(multiFrame->getBackProjection(im, k, e1_C)){
       const Eigen::Vector3d e1_W = T_WC1.C()*e1_C.normalized();
       e_Ws.col(k) = e1_W;
-      const uint64_t previousId = multiFrame->landmarkId(im,k);
+      const LandmarkId previousId = multiFrame->landmarkId(im,k);
       previousIds[k] = previousId;
       if(previousId&&!loopClosureLandmarksToUseExclusively) {
         continue; // already matched
@@ -1893,7 +1894,7 @@ void Frontend::matchToMapByThreadUnitialised(
             continue;
           }
 
-          if(it->first.value()==previousIds[k]) {
+          if(it->first==previousIds[k]) {
             ctrs[threadIdx]++; // still counts, already correct match...
             break; // the match is already done...
           }
@@ -1981,7 +1982,7 @@ int Frontend::matchMotionStereo(Estimator& estimator, const ViParameters &params
       k1s.reserve(k1Size);
       cv::Mat desc1(k1Size, 48, CV_8UC1);
       for(size_t k1 = 0; k1 < k1Size; ++k1) {
-        const uint64_t id1 = multiFrame1->landmarkId(im, k1);
+        const LandmarkId id1 = multiFrame1->landmarkId(im, k1);
         if(id1) {
           continue; // already matched
         }
@@ -2001,12 +2002,12 @@ int Frontend::matchMotionStereo(Estimator& estimator, const ViParameters &params
                                       &T_WC0, &T_WC1, &multiFrame1, &olderFrameId, &matchInfos,
                                        &params, &camera, desc1]() {
           for(size_t k0 = t; k0 < k0Size; k0 += size_t(params.frontend.num_matching_threads)) {
-            uint64_t id0 = multiFrame0->landmarkId(im, k0);
+            LandmarkId id0 = multiFrame0->landmarkId(im, k0);
             if(id0) {
-              if(!estimator.isLandmarkAdded(LandmarkId(id0))) {
+              if(!estimator.isLandmarkAdded(id0)) {
                 continue; // weird
               }
-              if(estimator.isLandmarkInitialised(LandmarkId(id0))) {
+              if(estimator.isLandmarkInitialised(id0)) {
                 continue; // already matched
               }
             }
@@ -2104,16 +2105,16 @@ int Frontend::matchMotionStereo(Estimator& estimator, const ViParameters &params
       // finally insert the actual matches
       for(size_t k0=0; k0<k0Size; ++k0) {
         const MatchInfo & mInfo = matchInfos.at(k0);
-        uint64_t id0 = multiFrame0->landmarkId(im, k0);
+        LandmarkId id0 = multiFrame0->landmarkId(im, k0);
         if(!mInfo.matching) {
           continue;
         }
 
         if(id0) {
-          if(estimator.isLandmarkInitialised(LandmarkId(id0))) {
+          if(estimator.isLandmarkInitialised(id0)) {
             continue; // already matched
           }
-          if(!estimator.isLandmarkAdded(LandmarkId(id0))) {
+          if(!estimator.isLandmarkAdded(id0)) {
             continue; // weird!
           }
         }
@@ -2121,23 +2122,23 @@ int Frontend::matchMotionStereo(Estimator& estimator, const ViParameters &params
           continue; // already matched
         }
 
-        const uint64_t id1 = multiFrame1->landmarkId(im, mInfo.k1);
+        const LandmarkId id1 = multiFrame1->landmarkId(im, mInfo.k1);
         if(id1) {
           continue; // already matched
         }
 
         if(id0){
           MapPoint2 lm;
-          estimator.getLandmark(LandmarkId(id0), lm);
+          estimator.getLandmark(id0, lm);
           if(lm.quality<mInfo.quality) {
-            estimator.setLandmark(LandmarkId(id0), mInfo.hp_W, mInfo.initialisable);
+            estimator.setLandmark(id0, mInfo.hp_W, mInfo.initialisable);
           }
         } else {
-          id0 = estimator.addLandmark(mInfo.hp_W, mInfo.initialisable).value();
+          id0 = estimator.addLandmark(mInfo.hp_W, mInfo.initialisable);
           multiFrame0->setLandmarkId(im, k0, id0);
-          OKVIS_ASSERT_TRUE_DBG(Exception, estimator.isLandmarkAdded(LandmarkId(id0)),
+          OKVIS_ASSERT_TRUE_DBG(Exception, estimator.isLandmarkAdded(id0),
                               id0<<" not added, bug")
-          estimator.addObservation<CAMERA_GEOMETRY>(LandmarkId(id0), StateId(olderFrameId), im, k0);
+          estimator.addObservation<CAMERA_GEOMETRY>(id0, StateId(olderFrameId), im, k0);
         }
 
         multiFrame1->setLandmarkId(im, mInfo.k1, id0);
@@ -2265,21 +2266,21 @@ void Frontend::matchStereo(Estimator &estimator, std::shared_ptr<okvis::MultiFra
             Eigen::Vector2d pt0, pt1;
             multiFrame->getKeypoint(im0, k0, pt0);
             multiFrame->getKeypoint(im1, k1_match, pt1);
-            uint64_t lmId = 0;
-            const uint64_t id0 = multiFrame->landmarkId(im0, k0); // may change!!
-            uint64_t id1 = multiFrame->landmarkId(im1, k1_match);
+            LandmarkId lmId;
+            const LandmarkId id0 = multiFrame->landmarkId(im0, k0); // may change!!
+            LandmarkId id1 = multiFrame->landmarkId(im1, k1_match);
             bool add0 = false;
             bool add1 = false;
             if(id0 && id1) {
               if (id0 != id1) {
-                estimator.mergeLandmark(LandmarkId(id1), LandmarkId(id0));
+                estimator.mergeLandmark(id1, id0);
                 id1 = id0;
               }
-              if(!estimator.isLandmarkInitialised(LandmarkId(id0))) {
+              if(!estimator.isLandmarkInitialised(id0)) {
                 // only re-assess initialisation
                 if(initialisable) {
                   //estimator.setLandmarkInitialized(id0, initialiseable);
-                  estimator.setLandmark(LandmarkId(id0), hps_W, true); /// \todo check true
+                  estimator.setLandmark(id0, hps_W, true); /// \todo check true
                 }
               } // else we do nothing, because already initialised and matched.
             } else if(id1) {
@@ -2299,35 +2300,35 @@ void Frontend::matchStereo(Estimator &estimator, std::shared_ptr<okvis::MultiFra
               add1 = true;
               // need new point
 
-              lmId = estimator.addLandmark(hps_W, initialisable).value();
+              lmId = estimator.addLandmark(hps_W, initialisable);
               OKVIS_ASSERT_TRUE_DBG(
-                  Exception, estimator.isLandmarkAdded(LandmarkId(lmId)),
+                  Exception, estimator.isLandmarkAdded(lmId),
                   lmId<<" not added, bug")
             }
             if(add0) {
               // verify (again, because landmark may not have been reset)
               Eigen::Vector2d pt0p;
               MapPoint2 mapPoint;
-              estimator.getLandmark(LandmarkId(lmId), mapPoint);
+              estimator.getLandmark(lmId, mapPoint);
               Eigen::Vector4d hp_eff_W = mapPoint.point;
               auto s0 = camera0->projectHomogeneous(T_WC0.inverse()*hp_eff_W, &pt0p);
               if(s0 == cameras::ProjectionStatus::Successful && (pt0-pt0p).norm()<4.0) {
                 // safe to add.
                 multiFrame->setLandmarkId(im0, k0, lmId);
-                estimator.addObservation<CAMERA_GEOMETRY>(LandmarkId(lmId), StateId(mfId), im0, k0);
+                estimator.addObservation<CAMERA_GEOMETRY>(lmId, StateId(mfId), im0, k0);
               }
             }
             if(add1) {
               // verify (again, because landmark may not have been reset)
               Eigen::Vector2d pt1p;
               MapPoint2 mapPoint;
-              estimator.getLandmark(LandmarkId(lmId), mapPoint);
+              estimator.getLandmark(lmId, mapPoint);
               Eigen::Vector4d hp_eff_W = mapPoint.point;
               auto s1 = camera1->projectHomogeneous(T_WC1.inverse()*hp_eff_W, &pt1p);
               if(s1 == cameras::ProjectionStatus::Successful && (pt1-pt1p).norm()<4.0) {
                 multiFrame->setLandmarkId(im1, k1_match, lmId);
                 estimator.addObservation<CAMERA_GEOMETRY>(
-                  LandmarkId(lmId), StateId(mfId), im1, k1_match);
+                  lmId, StateId(mfId), im1, k1_match);
               }
             }
           }
@@ -2359,14 +2360,14 @@ int Frontend::removeOutliers(Estimator &estimator,
     const kinematics::Transformation T_CiW = T_WCi.inverse();
     const size_t kSize = currentFrame->numKeypoints(im);
     for (size_t k = 0; k < kSize; ++k) {
-      uint64_t lmId = currentFrame->landmarkId(im, k);
+      LandmarkId lmId = currentFrame->landmarkId(im, k);
       if (lmId) {
         Eigen::Vector2d pt, proj;
         if (currentFrame->getKeypoint(im, k, pt)) {
           //Eigen::Vector3d e_Ci;
           //if (currentFrame->getBackProjection(im, k, e_Ci)) {
           MapPoint2 lm;
-          if (estimator.getLandmark(LandmarkId(lmId), lm)) {
+          if (estimator.getLandmark(lmId, lm)) {
             bool remove = false;
             const Eigen::Vector4d hp_W = lm.point;
             Eigen::Vector4d hp_Ci = T_CiW * hp_W;
@@ -2552,8 +2553,8 @@ int Frontend::runRansac2d2d(Estimator &estimator, const okvis::ViParameters& par
     for (size_t k = 0; k < numCorrespondences; ++k) {
       size_t idxB = adapter.getMatchKeypointIdxB(k);
       if (removeOutliers && !inliers[k]) {
-        uint64_t lmIdB = multiFrame->landmarkId(im, idxB);
-        if(lmIdB !=0) {
+        LandmarkId lmIdB = multiFrame->landmarkId(im, idxB);
+        if(lmIdB) {
           estimator.removeObservation(StateId(currentFrameId), im, idxB);
         }
       }

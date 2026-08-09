@@ -135,29 +135,29 @@ opengv::relative_pose::FrameRelativeAdapter::FrameRelativeAdapter(const Estimato
   sigmaAngles2_.resize(numKeypointsB);
 
   matches_.reserve(std::min(numKeypointsA, numKeypointsB));
-  std::map<uint64_t, size_t> idMap;
+  std::map<okvis::LandmarkId, size_t> idMap;
   for (size_t k = 0; k < numKeypointsB; ++k) {
 
     // get landmark id, if set
-    uint64_t lmId = frameBPtr->landmarkId(camIdB, k);
-    if (lmId == 0)
+    okvis::LandmarkId lmId = frameBPtr->landmarkId(camIdB, k);
+    if (!lmId)
       continue;
 
     // check, if existing
-    if (!estimator.isLandmarkAdded(okvis::LandmarkId(lmId)))
+    if (!estimator.isLandmarkAdded(lmId))
       continue;
 
     // remember it
-    idMap.insert(std::pair<uint64_t, size_t>(lmId, k));
+    idMap.insert(std::pair<okvis::LandmarkId, size_t>(lmId, k));
   }
 
   for (size_t k = 0; k < numKeypointsA; ++k) {
     // get landmark id, if set
-    uint64_t lmId = frameAPtr->landmarkId(camIdA, k);
-    if (lmId == 0)
+    okvis::LandmarkId lmId = frameAPtr->landmarkId(camIdA, k);
+    if (!lmId)
       continue;
 
-    std::map<uint64_t, size_t>::const_iterator it = idMap.find(lmId);
+    std::map<okvis::LandmarkId, size_t>::const_iterator it = idMap.find(lmId);
     if (it != idMap.end()) {
       // whohoo, let's insert it.
       matches_.push_back(okvis::Match(k, it->second, 0.0));

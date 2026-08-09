@@ -140,7 +140,7 @@ cv::Mat ViVisualizer::drawMatches(VisualizationData::Ptr& data,
 
     cv::Scalar color;
 
-    if (it->landmarkId != 0) {
+    if (it->landmarkId) {
       color = cv::Scalar(255, 0, 0);  // blue
     } else {
       color = cv::Scalar(0, 0, 255);  // red

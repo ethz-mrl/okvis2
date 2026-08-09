@@ -350,7 +350,7 @@ bool Component::load(const std::string &path)
       }
 
       // now construct observation
-      multiFrame->setLandmarkId(cameraIdx, keypointIdx, lmId64);
+      multiFrame->setLandmarkId(cameraIdx, keypointIdx, lmId);
       KeypointIdentifier kid(stateId64, cameraIdx, keypointIdx);
       switch (distType) {
       case okvis::cameras::NCameraSystem::RadialTangential: {

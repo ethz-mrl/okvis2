@@ -53,7 +53,7 @@
 // Constructor.
 opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter::LoopclosureNoncentralAbsoluteAdapter(
     const Points & points,
-    const std::map<okvis::KeypointIdentifier, uint64_t> & matches,
+    const std::map<okvis::KeypointIdentifier, okvis::LandmarkId> & matches,
     const okvis::cameras::NCameraSystem & nCameraSystem,
     const std::shared_ptr<const okvis::MultiFrame> frameB) {
 
@@ -110,10 +110,10 @@ opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter::LoopclosureNoncentr
       if(matches.find(kid)==matches.end()) {
         continue;
       }
-      uint64_t lmId = matches.at(kid);
+      okvis::LandmarkId lmId = matches.at(kid);
 
       // check if in the map and good enough
-      if (lmId == 0 )
+      if (!lmId)
         continue;
 
       // get it

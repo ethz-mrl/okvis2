@@ -111,7 +111,7 @@ bool TwoPoseGraphError::addObservation(
                     lossFunction,
                     false,
                     isDuplication};
-    observations_[hPoint->id()].push_back(obs);
+    observations_[LandmarkId(hPoint->id())].push_back(obs);
   } else {
     if (isDuplication) {
       // clone the reprojection error into a new object with half the information...
@@ -125,7 +125,7 @@ bool TwoPoseGraphError::addObservation(
                       lossFunction,
                       false,
                       true};
-      observations_[hPoint->id()].push_back(obs);
+      observations_[LandmarkId(hPoint->id())].push_back(obs);
     } else {
       // clone the reprojection error into a new object with half the information...
       auto reprojectionErrorClone = reprojectionError->clone();
@@ -137,7 +137,7 @@ bool TwoPoseGraphError::addObservation(
                       lossFunction,
                       false,
                       false};
-      observations_[hPoint->id()].push_back(obs);
+      observations_[LandmarkId(hPoint->id())].push_back(obs);
     }
   }
 
@@ -159,10 +159,11 @@ bool TwoPoseGraphError::addObservation(
   }
 
   // second parameter: landmark
-  if (landmarkParameterBlockId2idx_.find(hPoint->id()) == landmarkParameterBlockId2idx_.end()) {
+  if (landmarkParameterBlockId2idx_.find(LandmarkId(hPoint->id()))
+      == landmarkParameterBlockId2idx_.end()) {
     // needs adding
     landmarkParameterBlockInfos_.push_back(ParameterBlockInfo<4>(hPoint, sparseSize_));
-    landmarkParameterBlockId2idx_[hPoint->id()] = landmarkParameterBlockInfos_.size() - 1;
+    landmarkParameterBlockId2idx_[LandmarkId(hPoint->id())] = landmarkParameterBlockInfos_.size() - 1;
     sparseSize_ += 3;
     // no base_t adding, since we will marginalise all landmarks
   }
@@ -212,7 +213,7 @@ bool TwoPoseStandardGraphError::compute() {
     b1.setZero();
 
     // landmark processed:
-    const uint64_t id1 = observations.first;
+    const LandmarkId id1 = observations.first;
     const ParameterBlockInfo<4> &info1 = landmarkParameterBlockInfos_.at(
       landmarkParameterBlockId2idx_.at(id1));
     const Eigen::Vector4d hp_W(info1.parameters[0],
@@ -438,13 +439,13 @@ bool TwoPoseStandardGraphError::convertToReprojectionErrors(std::vector<Observat
       }
 
       // see if landmark already present
-      const uint64_t landmarkId = observation.hPoint->id();
+      const LandmarkId landmarkId(observation.hPoint->id());
       std::shared_ptr<HomogeneousPointParameterBlock> landmark;
       // change landmark coordinate to world
       Eigen::Vector4d hp_W = T_WS0 * landmarks_.at(landmarkId);
       observation.hPoint.reset(
         new ceres::HomogeneousPointParameterBlock(hp_W,
-                                                  landmarkId,
+                                                  landmarkId.value(),
                                                   observation.hPoint->initialized()));
 \
       // finally add observation
@@ -470,7 +471,7 @@ bool TwoPoseStandardGraphError::convertToReprojectionErrors(std::vector<Observat
   return true;
 }
 
-void TwoPoseGraphError::getLandmarks(std::set<uint64_t> & landmarks) const {
+void TwoPoseGraphError::getLandmarks(std::set<LandmarkId> & landmarks) const {
   for(auto it=landmarkParameterBlockId2idx_.begin();
       it!=landmarkParameterBlockId2idx_.end(); ++it) {
     landmarks.insert(it->first);

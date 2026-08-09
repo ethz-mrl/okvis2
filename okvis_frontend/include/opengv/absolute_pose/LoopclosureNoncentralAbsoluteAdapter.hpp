@@ -69,8 +69,8 @@ class LoopclosureNoncentralAbsoluteAdapter : public AbsoluteAdapterBase {
   OKVIS_DEFINE_EXCEPTION(Exception,std::runtime_error)
 
   /// \brief Helper definition for passing landmark points.
-  typedef std::map<uint64_t, Eigen::Vector4d, std::less<uint64_t>,
-  Eigen::aligned_allocator<std::pair<const uint64_t, Eigen::Vector4d> > > Points;
+  typedef std::map<okvis::LandmarkId, Eigen::Vector4d, std::less<okvis::LandmarkId>,
+  Eigen::aligned_allocator<std::pair<const okvis::LandmarkId, Eigen::Vector4d> > > Points;
 
   /// \brief type for describing matches.
   typedef std::vector<int> matches_t;
@@ -82,10 +82,11 @@ class LoopclosureNoncentralAbsoluteAdapter : public AbsoluteAdapterBase {
    * @param nCameraSystem Camera configuration and parameters.
    * @param frameB The multiframe.
    */
-  LoopclosureNoncentralAbsoluteAdapter(const Points &points,
-                                       const std::map<okvis::KeypointIdentifier, uint64_t> &matches,
-                                       const okvis::cameras::NCameraSystem &nCameraSystem,
-                                       const std::shared_ptr<const okvis::MultiFrame> frameB);
+  LoopclosureNoncentralAbsoluteAdapter(
+      const Points &points,
+      const std::map<okvis::KeypointIdentifier, okvis::LandmarkId> &matches,
+      const okvis::cameras::NCameraSystem &nCameraSystem,
+      const std::shared_ptr<const okvis::MultiFrame> frameB);
 
   virtual ~LoopclosureNoncentralAbsoluteAdapter() override = default;
 

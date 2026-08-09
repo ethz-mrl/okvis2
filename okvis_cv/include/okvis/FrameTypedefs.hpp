@@ -41,6 +41,7 @@
 #define INCLUDE_OKVIS_FRAMETYPEDEFS_HPP_
 
 #include <map>
+#include <ostream>
 #include <set>
 #include <vector>
 
@@ -118,8 +119,16 @@ public:
   /// \return True if the value is initialised.
   bool isInitialised() const {return value_ != 0; }
 
+  /// \brief True if initialised -- convenient for zero-checks, e.g. "if(id)".
+  explicit operator bool() const {return isInitialised(); }
+
 private:
   uint64_t value_ = 0; ///< Holds the value.
+
+  /// \brief Stream the underlying value, e.g. for logging or CSV export.
+  friend std::ostream& operator<<(std::ostream& stream, const NamedId<Parameter>& namedId) {
+    return stream << namedId.value_;
+  }
 };
 
 /// \brief Landmark IDs.
@@ -303,7 +312,7 @@ struct Observation
               size_t cameraIdx,
               uint64_t frameId,
               const Eigen::Vector4d& landmark_W,
-              uint64_t landmarkId, bool isInitialized, int classification=-1)
+              LandmarkId landmarkId, bool isInitialized, int classification=-1)
       : keypointIdx(keypointIdx),
         cameraIdx(cameraIdx),
         frameId(frameId),
@@ -320,7 +329,6 @@ struct Observation
         cameraIdx(std::numeric_limits<size_t>::max()),
         frameId(0),
         keypointSize(0),
-        landmarkId(0),
         isInitialized(false),
         classification(-1)
   {
@@ -331,7 +339,7 @@ struct Observation
   Eigen::Vector2d keypointMeasurement;  ///< 2D image keypoint [pixels]
   double keypointSize;  ///< Keypoint size: standard deviation of the image coordinates in pixels.
   Eigen::Vector4d landmark_W;  ///< landmark as homogeneous point in body frame B
-  uint64_t landmarkId;  ///< unique landmark ID
+  LandmarkId landmarkId;  ///< unique landmark ID
   bool isInitialized;  ///< Initialisation status of landmark
   int classification;  ///< Class ID of classification (if enabled).
 };

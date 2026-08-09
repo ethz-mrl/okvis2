@@ -166,7 +166,7 @@ int Frame::describe()
   extractor_->compute(image_, keypoints_, descriptors_);
 
   // resizing
-  landmarkIds_ = std::vector<uint64_t>(keypoints_.size(),0);
+  landmarkIds_ = std::vector<LandmarkId>(keypoints_.size());
   landmarks_ = std::vector<Eigen::Vector4d, Eigen::aligned_allocator<Eigen::Vector4d>>(
         keypoints_.size(), Eigen::Vector4d(0,0,0,0));
   landmarkInitialisations_ = std::vector<bool>(keypoints_.size(), false);
@@ -290,7 +290,7 @@ const unsigned char * Frame::keypointDescriptor(size_t keypointIdx) const
 }
 
 // Set the landmark ID
-bool Frame::setLandmarkId(size_t keypointIdx, uint64_t landmarkId)
+bool Frame::setLandmarkId(size_t keypointIdx, LandmarkId landmarkId)
 {
 #ifndef NDEBUG
   OKVIS_ASSERT_TRUE(
@@ -325,7 +325,7 @@ bool Frame::setLandmark(size_t keypointIdx, const Eigen::Vector4d & landmark, bo
 }
 
 // Access the landmark ID
-uint64_t Frame::landmarkId(size_t keypointIdx) const
+LandmarkId Frame::landmarkId(size_t keypointIdx) const
 {
 #ifndef NDEBUG
   OKVIS_ASSERT_TRUE(
@@ -361,7 +361,7 @@ inline bool Frame::resetKeypoints(const std::vector<cv::KeyPoint> & keypoints) {
   keypoints_ = keypoints;
 
   // resizing
-  landmarkIds_ = std::vector<uint64_t>(keypoints_.size(),0);
+  landmarkIds_ = std::vector<LandmarkId>(keypoints_.size());
   landmarks_ = std::vector<Eigen::Vector4d, Eigen::aligned_allocator<Eigen::Vector4d>>(
     keypoints_.size(), Eigen::Vector4d(0,0,0,0));
   landmarkInitialisations_ = std::vector<bool>(keypoints_.size(), false);

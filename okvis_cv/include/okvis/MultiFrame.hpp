@@ -254,7 +254,7 @@ class MultiFrame
   /// @param[in] landmarkId The landmark Id.
   /// \return whether or not the operation was successful.
   inline bool setLandmarkId(size_t cameraIdx, size_t keypointIdx,
-                            uint64_t landmarkId);
+                            LandmarkId landmarkId);
 
   /// \brief Set the landmark ID
   /// @param[in] cameraIdx The camera index.
@@ -269,7 +269,7 @@ class MultiFrame
   /// @param[in] cameraIdx The camera index.
   /// @param[in] keypointIdx The requested keypoint's index.
   /// \return The landmark Id.
-  inline uint64_t landmarkId(size_t cameraIdx, size_t keypointIdx) const;
+  inline LandmarkId landmarkId(size_t cameraIdx, size_t keypointIdx) const;
 
   /// \brief Set the landmark ID
   /// @param[in] cameraIdx The camera index.
