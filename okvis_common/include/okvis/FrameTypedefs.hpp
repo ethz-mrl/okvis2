@@ -58,8 +58,13 @@ public:
   NamedId() = default;
 
   /// \brief Constructor with value.
-  /// @param[in] value Initial valute.
-  explicit NamedId(uint64_t const& value) : value_(value) {}
+  /// @param[in] value Initial value.
+  /// @param[in] sessionId Initial sessionId.
+  explicit NamedId(uint64_t const& value, uint16_t const& sessionId=0) : value_(value) {
+    if(sessionId) {
+      value_ += (uint64_t(sessionId)<<48);
+    }
+  }
 
   /// \brief Move constructor.
   explicit NamedId(uint64_t&& value) : value_(std::move(value)) {}
@@ -71,6 +76,18 @@ public:
   /// \brief Get the value.
   /// \return The value.
   uint64_t const& value() const {return value_; }
+
+  /// \brief Get the sessionId.
+  /// \return The sessionId.
+  uint16_t const& sessionId(uint16_t const& sessionId) {
+    return uint16_t((value_ & 0xFF000000)>>48); 
+  }
+
+  /// \brief Set the sessionId.
+  /// @param[in] sessionId Initial sessionId.
+  void setSessionId(uint16_t const& sessionId) {
+    value_ += (uint64_t(sessionId)<<48);
+  }
 
   /// \brief Equal comparison.
   /// @param[in] other Compared with.
