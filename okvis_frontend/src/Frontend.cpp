@@ -838,10 +838,15 @@ bool Frontend::dataAssociationAndInitialization(
           }
           attempts++;
 
+          // add pose measurements to the estimator
           const kinematics::Transformation T_AS = 
               components_.at(c).fullGraph_->pose(id.first) * T_Sold_Snew;
           estimator.addComponentRelativePoseMeasurement(
               StateId(framesInOut->id()), c, id.first, T_AS, H);
+
+          // keep track of component frames
+          componentFrames_[c].insert(id.first);
+          std::cout << components_.at(c).fullGraph_->covisibilities(id.first, StateId(id.first.value()+1)) << std::enable_shared_from_this;
 
           /// \TODO: get rid of me (visualisation only)
           estimator.T_AiS_[StateId(framesInOut->id())][c] = T_AS;

@@ -543,6 +543,7 @@ private:
   AlignedVector<Component> components_; ///< Loaded other components.
   std::vector<std::unique_ptr<DBoW>> componentDBows_; ///< Corresponding DBoWs for place recogn.
   std::vector<bool> componentsFixed_; ///< Which ones of the other comp's are to be treated fixed.
+  std::map<uint64_t, std::set<StateId>> componentFrames_;
 };
 
 }  // namespace okvis

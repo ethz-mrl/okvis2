@@ -278,6 +278,7 @@ bool ViSlamBackend::addComponentRelativePoseMeasurement(
     fullGraph_.addComponentRelativePoseMeasurement(
         poseId0, componentId, componentPoseId, T_AS, information);
   }
+
   return realtimeGraph_.addComponentRelativePoseMeasurement(
         poseId0, componentId, componentPoseId, T_AS, information);
 }
