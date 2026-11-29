@@ -106,6 +106,8 @@ bool RelativePoseError::EvaluateWithMinimalJacobians(
   Eigen::Map<Eigen::Matrix<double, 6, 1> > weighted_error(residuals);
   weighted_error = squareRootInformation_ * error;
 
+  //std::cout << weighted_error.transpose()*weighted_error << std::endl;
+
   // compute Jacobian...
   const kinematics::Transformation T_AW = T_WA.inverse();
   const kinematics::Transformation T_BW = T_WB.inverse();

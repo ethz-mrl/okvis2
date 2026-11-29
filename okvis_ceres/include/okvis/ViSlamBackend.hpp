@@ -215,6 +215,10 @@ class ViSlamBackend //: public VioBackendInterface
     kptradius_ = 0.09 * uniformityRadius / 36.0;
   }
 
+  bool addComponentRelativePoseMeasurement(StateId poseId0, uint64_t componentId, 
+    StateId componentPoseId, const kinematics::Transformation & T_AS, 
+    const Eigen::Matrix<double, 6, 6>& information);
+
   /**
    * @brief Applies the graph edge creation / state fixation / observation dropping & IMU-merging.
    *        The new number of frames in the window will be numKeyframes+numImuFrames.

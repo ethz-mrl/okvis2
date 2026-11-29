@@ -309,7 +309,7 @@ class ViGraph
     OKVIS_ASSERT_TRUE_DBG(Exception, observations_.count(keypointId) == 0,
                           "observation already exists")
     OKVIS_ASSERT_TRUE_DBG(Exception, multiFrame.landmarkId(
-                            keypointId.cameraIndex, keypointId.keypointIndex) == landmarkId.value(),
+                            keypointId.cameraIndex, keypointId.keypointIndex) == landmarkId,
                           "observation already exists")
 
     // get the keypoint measurement
@@ -417,6 +417,10 @@ class ViGraph
   /// \param poseId1 ID of the other pose.
   /// \return True on success.
   bool removeRelativePoseConstraint(StateId poseId0, StateId poseId1);
+
+  bool addComponentRelativePoseMeasurement(StateId poseId0, uint64_t componentId, 
+    StateId componentPoseId, const kinematics::Transformation & T_AS, 
+    const Eigen::Matrix<double, 6, 6>& information);
 
   // get/set states
   /**
@@ -670,6 +674,10 @@ protected:
     Eigen::Vector3d v_Sk; ///< Speed in keyframe coordinates
   };
   AlignedMap<StateId, AnyState> anyState_; ///< All states (including non-keyframes).
+
+  // the following are related to multi-session
+  AlignedMap<uint64_t, ceres::PoseParameterBlock> T_WA_;
+  AlignedMap<uint64_t, AlignedMap<StateId, std::shared_ptr<ceres::RelativePoseError>>> T_AS_k_;
 };
 
 }  // namespace okvis

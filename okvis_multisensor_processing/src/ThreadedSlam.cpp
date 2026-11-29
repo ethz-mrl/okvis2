@@ -72,9 +72,9 @@ ThreadedSlam::ThreadedSlam(ViParameters &parameters, std::string dBowDir) :
   init();
 
   ///// HACK: multi-session and multi-agent //////
-  //frontend_.loadComponent(
-  //  "/Users/leuteneg/Documents/datasets/euroc/V2_03_difficult/mav0/okvis2-slam-final_map.g2o",
-  //  parameters_.imu, parameters_.nCameraSystem);
+  frontend_.loadComponent(
+    "/Users/lestefan/Documents/datasets/euroc/MH_04_difficult/mav0/okvis2-slam-final_map.g2o",
+    parameters_.imu, parameters_.nCameraSystem);
   ////////////////////////////////////////////////
 }
 

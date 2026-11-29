@@ -619,6 +619,28 @@ bool ViGraph::removeRelativePoseConstraint(StateId poseId0, StateId poseId1)
   return true;
 }
 
+bool ViGraph::addComponentRelativePoseMeasurement(StateId poseId0, uint64_t componentId, StateId componentPoseId, const kinematics::Transformation &T_AS, const Eigen::Matrix<double, 6, 6> &information)
+{
+  // if the component does not exist yet, we need to create the respective alignment block.
+  const okvis::kinematics::Transformation T_WS = pose(poseId0);
+  if(T_WA_.count(componentId) == 0) {
+    T_WA_[componentId] = ceres::PoseParameterBlock(T_WS * T_AS.inverse(), componentId+1e16);
+    problem_->AddParameterBlock(T_WA_.at(componentId).parameters(), 7, &poseManifold_);
+    std::cout <<  T_WA_.at(componentId).estimate().T() << std::endl;
+  }
+
+  // next, we need to add the relative pose edge
+  T_AS_k_[componentId][poseId0].reset(new ceres::RelativePoseError(information, T_AS));
+  problem_->AddResidualBlock(T_AS_k_.at(componentId).at(poseId0).get(), cauchyLossFunctionPtr_.get(), 
+      T_WA_.at(componentId).parameters(), states_.at(poseId0).pose->parameters());
+
+  //std::cout << "T_AS=[" << T_AS.T() << "];" << std::endl;
+  //std::cout << "T_WA=[" << T_WA_.at(componentId).estimate().T() << "];" << std::endl;
+  //std::cout << "T_WS=[" << states_.at(poseId0).pose->estimate().T() << "];" << std::endl;
+  //std::cout << "H=[" << information << "]" << std::endl;
+  return true;
+}
+
 const Eigen::Vector4d &ViGraph::landmark(LandmarkId id) const
 {
   OKVIS_ASSERT_TRUE_DBG(Exception, landmarks_.count(id), "landmark does not exists")

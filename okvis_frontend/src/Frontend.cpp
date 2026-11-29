@@ -838,8 +838,13 @@ bool Frontend::dataAssociationAndInitialization(
           }
           attempts++;
 
-          estimator.T_AiS_[StateId(framesInOut->id())][c] =
-            components_.at(c).fullGraph_->pose(id.first) * T_Sold_Snew;
+          const kinematics::Transformation T_AS = 
+              components_.at(c).fullGraph_->pose(id.first) * T_Sold_Snew;
+          estimator.addComponentRelativePoseMeasurement(
+              StateId(framesInOut->id()), c, id.first, T_AS, H);
+
+          /// \TODO: get rid of me (visualisation only)
+          estimator.T_AiS_[StateId(framesInOut->id())][c] = T_AS;
 
           break;
         }
