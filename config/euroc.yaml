@@ -34,7 +34,7 @@ camera_parameters:
     image_delay: 0.0 # [s] timestamp_camera_correct = timestamp_camera - image_delay
     online_calibration: # some parameters to set the online
         do_extrinsics: false # Do we online-calibrate extrinsics?
-        do_extrinsics_final_ba: true # Do we calibrate extrinsics in final BA?
+        do_extrinsics_final_ba: false # Do we calibrate extrinsics in final BA?
         sigma_r: 0.01 # T_SCi position prior stdev [m]
         sigma_alpha: 0.1 # T_SCi orientation prior stdev [rad]
         sigma_r_final_ba: 0.03 # T_SCi position prior stdev in final BA [m]
@@ -88,6 +88,10 @@ estimator_parameters:
     full_graph_num_threads: 3 # number of threads for the full (background) optimisation
     p_dbow: 0.4 # Match threshold for dBoW -- unfortunately this varies with setups.
     drift_percentage_heuristic: 1.35 # % allowed drift in loop closures rel. to dist. travelled.
+
+# maps to localise against
+maps:
+    - /Users/lestefan/Documents/datasets/euroc/MH_04_difficult/mav0/okvis2-slam-final_map.g2o
 
 # some options for how and what to output
 output_parameters:

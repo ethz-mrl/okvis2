@@ -285,6 +285,27 @@ void ViParametersReader::readConfigFile(const std::string& filename) {
   parseEntry(file["output_parameters"], "display_overhead",
              viParameters_.output.display_overhead);
 
+  // get the maps to load
+  viParameters_.maps.clear();
+  cv::FileNode mapsNode = file["maps"];
+  if (mapsNode.isSeq()) {
+    for (cv::FileNodeIterator it = mapsNode.begin(); it != mapsNode.end(); ++it) {
+      OKVIS_ASSERT_TRUE(Exception, (*it).isString(), "maps entries must be strings")
+      const std::string mapPath = std::string(*it);
+      if (!mapPath.empty()) {
+        viParameters_.maps.push_back(mapPath);
+      }
+    }
+  } else if (mapsNode.isString()) {
+    const std::string mapPath = std::string(mapsNode);
+    if (!mapPath.empty()) {
+      viParameters_.maps.push_back(mapPath);
+    }
+  } else {
+    OKVIS_ASSERT_TRUE(Exception, mapsNode.empty() || mapsNode.isNone(),
+                      "maps must be a string or a list of strings")
+  }
+
   // done!
   readConfigFile_ = true;
 }

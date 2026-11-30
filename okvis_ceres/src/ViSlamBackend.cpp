@@ -830,6 +830,11 @@ void ViSlamBackend::optimiseRealtimeGraph(
       fullState.speedAndBias->setEstimate(riter->second.speedAndBias->estimate());
     }
 
+    // adopt component alignments
+    for(const auto & c : realtimeGraph_.T_WA_) {
+      fullGraph_.T_WA_.at(c.first).setEstimate(c.second.estimate()); 
+    }
+
     // check consistency -- currently disabled
     //if(!isLoopClosing_ && !isLoopClosureAvailable_) {
     //  OKVIS_ASSERT_TRUE(Exception, realtimeGraph_.isSynched(fullGraph_), "not synched");
@@ -1654,6 +1659,12 @@ bool ViSlamBackend::synchroniseRealtimeAndFullGraph(std::vector<StateId> &update
   }
   touchedStates_.clear();
   touchedLandmarks_.clear();
+
+  // adopt component alignments
+  for(const auto & c : fullGraph_.T_WA_) {
+    realtimeGraph_.T_WA_.at(c.first).setEstimate(c.second.estimate()); 
+  }
+
 
   OKVIS_ASSERT_TRUE(Exception, fullGraph_.landmarks_.size() == realtimeGraph_.landmarks_.size(),
                     "inconsistent landmarks full vs realtime graph")

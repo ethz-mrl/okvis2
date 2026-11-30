@@ -173,6 +173,7 @@ struct ViParameters {
   EstimatorParameters estimator; ///< Estimator parameters.
   OutputParameters output; ///< Output parameters.
   CameraCalibration rgb;  ///< RGB parameters.
+  std::vector<std::string> maps; ///< Maps to localise against.
 };
 
 } // namespace okvis
