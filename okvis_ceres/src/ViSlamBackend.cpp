@@ -268,7 +268,7 @@ bool ViSlamBackend::setObservationInformation(
 }
 
 bool ViSlamBackend::addComponentRelativePoseMeasurement(
-  StateId poseId0, uint64_t componentId, StateId componentPoseId, 
+  StateId poseId0, uint64_t componentId,
   const kinematics::Transformation &T_AS, const Eigen::Matrix<double, 6, 6> &information)
 {
   if(isLoopClosing_ || isLoopClosureAvailable_) {
@@ -276,11 +276,11 @@ bool ViSlamBackend::addComponentRelativePoseMeasurement(
     OKVIS_THROW(Exception, "not supported during loop-closure");
   } else {
     fullGraph_.addComponentRelativePoseMeasurement(
-        poseId0, componentId, componentPoseId, T_AS, information);
+        poseId0, componentId, T_AS, information);
   }
 
   return realtimeGraph_.addComponentRelativePoseMeasurement(
-        poseId0, componentId, componentPoseId, T_AS, information);
+        poseId0, componentId, T_AS, information);
 }
 
 bool ViSlamBackend::removeObservation(StateId stateId, size_t camIdx,

@@ -389,6 +389,37 @@ private:
                              int minInliers = 10);
 
   /**
+   * @brief Match a frame against a set of (component) frames, guided by a pose prior, and verify.
+   * @param[in] estimator The estimator (for extrinsics).
+   * @param[in] params Parameters.
+   * @param[in] framesInOut Current frame.
+   * @param[in] oldFrames The frames to match against (with landmarks expressed in their own S).
+   * @param[in] T_AS_olds Poses of oldFrames in the common (component) frame A.
+   * @param[in,out] T_AS_new Prior pose of current frame in A (in); refined estimate (out).
+   *                Only landmarks that reproject close to a keypoint under the prior are matched.
+   * @param[out] H Information matrix corresponding to T_AS_new.
+   * @param[out] bestOldFrameId Id of the frame in oldFrames with the most (RANSAC inlier) matches
+   *             to framesInOut. Only set on success.
+   * @param[out] bestOldFrameIds Ids of the (up to) numComponentFrames frames in oldFrames with the
+   *             most (RANSAC inlier) matches; frames without matches are excluded. Only set on
+   *             success.
+   * @param[in] numComponentFrames Maximum number of frames to return in bestOldFrameIds.
+   * @param[in] minInliers Minimum number of inliers required.
+   * @return True on success.
+   */
+  bool matchAndVerifyFrames(const Estimator &estimator,
+                            const okvis::ViParameters &params,
+                            const std::shared_ptr<const MultiFrame> framesInOut,
+                            const std::vector<std::shared_ptr<const MultiFrame>> &oldFrames,
+                            const AlignedVector<kinematics::Transformation> &T_AS_olds,
+                            kinematics::Transformation &T_AS_new,
+                            Eigen::Matrix<double, 6, 6> &H,
+                            StateId &bestOldFrameId,
+                            std::set<StateId> &bestOldFrameIds,
+                            size_t numComponentFrames,
+                            int minInliers = 10);
+
+  /**
    * @brief Perform 3D/2D RANSAC.
    * @warning As this function uses the estimator it is not threadsafe.
    * @param estimator       Estimator.

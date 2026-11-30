@@ -216,7 +216,7 @@ class ViSlamBackend //: public VioBackendInterface
   }
 
   bool addComponentRelativePoseMeasurement(StateId poseId0, uint64_t componentId, 
-    StateId componentPoseId, const kinematics::Transformation & T_AS, 
+    const kinematics::Transformation & T_AS, 
     const Eigen::Matrix<double, 6, 6>& information);
 
   /**

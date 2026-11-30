@@ -422,7 +422,7 @@ class ViGraph
   bool removeRelativePoseConstraint(StateId poseId0, StateId poseId1);
 
   bool addComponentRelativePoseMeasurement(StateId poseId0, uint64_t componentId, 
-    StateId componentPoseId, const kinematics::Transformation & T_AS, 
+    const kinematics::Transformation & T_AS, 
     const Eigen::Matrix<double, 6, 6>& information);
 
   // get/set states
@@ -680,7 +680,7 @@ protected:
 
   // the following are related to multi-session
   AlignedMap<uint64_t, ceres::PoseParameterBlock> T_WA_;
-  AlignedMap<uint64_t, AlignedMap<StateId, std::shared_ptr<ceres::RelativePoseError>>> T_AS_k_;
+  AlignedMap<uint64_t, AlignedMap<StateId, std::vector<std::shared_ptr<ceres::RelativePoseError>>>> T_AS_k_;
 };
 
 }  // namespace okvis

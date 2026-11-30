@@ -616,6 +616,454 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
   return true;
 }
 
+bool Frontend::matchAndVerifyFrames(const Estimator &estimator,
+                                     const okvis::ViParameters &params,
+                                     const std::shared_ptr<const MultiFrame> framesInOut,
+                                     const std::vector<std::shared_ptr<const MultiFrame>> & oldFrames,
+                                     const AlignedVector<kinematics::Transformation> & T_AS_olds,
+                                     kinematics::Transformation &T_AS_new,
+                                     Eigen::Matrix<double, 6, 6>& H,
+                                     StateId &bestOldFrameId,
+                                     std::set<StateId> &bestOldFrameIds,
+                                     size_t numComponentFrames,
+                                     int minInliers)
+{
+  OKVIS_ASSERT_TRUE(Exception, oldFrames.size() == T_AS_olds.size(),
+                    "need exactly one pose per old frame")
+
+  // geometric verification:
+  cameras::NCameraSystem::DistortionType distortionType = params.nCameraSystem.distortionType(0);
+  std::map<LandmarkId, std::vector<const uchar *>> descriptors;
+  AlignedMap<LandmarkId, Eigen::Vector4d> landmarks; // expressed in common frame A
+  std::map<LandmarkId, std::set<size_t>> landmarkOldFrames; // which old frames observe landmark
+  int ctr = 0;
+  opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter::Points points;
+  std::map<KeypointIdentifier, LandmarkId> matches;
+
+  // find matchable points
+  TimerSwitchable loopClosureDescriptorMatchingTimer("2.04 loop closure descriptor matching");
+  for (size_t o = 0; o < oldFrames.size(); ++o) {
+    const auto & oldFrame = oldFrames[o];
+    const kinematics::Transformation & T_AS_old = T_AS_olds[o];
+    for (size_t im = 0; im < oldFrame->numFrames(); ++im) {
+      for (size_t kOld = 0; kOld < oldFrame->numKeypoints(im); ++kOld) {
+        LandmarkId lmId = oldFrame->landmarkId(im, kOld);
+        if (!lmId) {
+          continue;
+        }
+        // get the 3D points / descriptors from old frame
+        const uchar *oldDescripor = oldFrame->keypointDescriptor(im, kOld);
+        Eigen::Vector4d landmark;
+        bool isInitialised = false;
+        oldFrame->getLandmark(im, kOld, landmark, isInitialised);
+        if (!isInitialised)
+          continue;
+        if (landmark.norm() < 1.0e-12) {
+          continue; // bit of a hack, signals there was no associated 3d point
+        }
+  #ifdef OKVIS_USE_NN
+        if (params.frontend.use_cnn && oldFrame->isClassified(im)) {
+          // make sure not to use sky or person points here
+          cv::Mat classification;
+          oldFrame->getClassification(im, kOld, classification);
+          if (classification.at<float>(10) > 3.5f) { // Sky
+            continue;
+          }
+          if (classification.at<float>(11) > 53.5f) { // Person
+            continue;
+          }
+        }
+  #endif
+        auto iter = descriptors.find(lmId);
+        if (iter != descriptors.end()) {
+          // just add descriptor
+          iter->second.push_back(oldDescripor);
+        } else {
+          descriptors[lmId].push_back(oldDescripor);
+          landmarks[lmId] = T_AS_old * landmark; // old frame's S -> A
+        }
+        landmarkOldFrames[lmId].insert(o);
+      }
+    }
+  }
+
+  // match, only considering keypoints close to the landmark's projection under the prior
+  const kinematics::Transformation T_SA_new = T_AS_new.inverse();
+  for (size_t im = 0; im < framesInOut->numFrames(); ++im) {
+    const size_t K = framesInOut->numKeypoints(im);
+    if (K == 0) {
+      continue;
+    }
+    const std::shared_ptr<const cameras::CameraBase> geometry = framesInOut->geometry(im);
+    const kinematics::Transformation T_CA = framesInOut->T_SC(im)->inverse() * T_SA_new;
+
+    // same threshold as in matchToMap
+    double f = 0.0;
+    switch (distortionType) {
+    case okvis::cameras::NCameraSystem::RadialTangential: {
+      const auto cam
+        = framesInOut->geometryAs<cameras::PinholeCamera<cameras::RadialTangentialDistortion>>(im);
+      f = 0.5 * (cam->focalLengthU() + cam->focalLengthV());
+      break;
+    }
+    case okvis::cameras::NCameraSystem::Equidistant: {
+      const auto cam
+        = framesInOut->geometryAs<cameras::PinholeCamera<cameras::EquidistantDistortion>>(im);
+      f = 0.5 * (cam->focalLengthU() + cam->focalLengthV());
+      break;
+    }
+    case okvis::cameras::NCameraSystem::RadialTangential8: {
+      const auto cam
+        = framesInOut->geometryAs<cameras::PinholeCamera<cameras::RadialTangentialDistortion8>>(im);
+      f = 0.5 * (cam->focalLengthU() + cam->focalLengthV());
+      break;
+    }
+    default:
+      OKVIS_THROW(Exception, "Unsupported distortion type.")
+      break;
+    }
+    const double reprThreshold = params.imu.use ? 3.0 + f * 0.06 : 3.0 + f * 0.34;
+    const double reprThresholdSq = reprThreshold * reprThreshold;
+    const double maxU = double(geometry->imageWidth()) + reprThreshold;
+    const double maxV = double(geometry->imageHeight()) + reprThreshold;
+
+    // cache keypoints
+    Eigen::Matrix2Xd keypoints(2, K);
+    for (size_t k = 0; k < K; ++k) {
+      Eigen::Vector2d keypoint;
+      framesInOut->getKeypoint(im, k, keypoint);
+      keypoints.col(k) = keypoint;
+    }
+
+    const uchar *ddata = framesInOut->keypointDescriptor(im, 0);
+    for (auto iter = landmarks.begin(); iter != landmarks.end(); ++iter) {
+      // project into current camera using the prior
+      Eigen::Vector2d projection;
+      const cameras::ProjectionStatus status
+        = geometry->projectHomogeneous(T_CA * iter->second, &projection);
+      if (status == cameras::ProjectionStatus::Invalid
+          || status == cameras::ProjectionStatus::Behind) {
+        continue;
+      }
+      if (projection[0] < -reprThreshold || projection[1] < -reprThreshold
+          || projection[0] > maxU || projection[1] > maxV) {
+        continue; // not in (slightly enlarged) image
+      }
+
+      uint32_t distMin = briskMatchingThreshold_;
+      size_t kMin = 0;
+      for (size_t k = 0; k < K; ++k) {
+        // reprojection gate
+        const Eigen::Vector2d reprDist = projection - keypoints.col(k);
+        if (reprDist.squaredNorm() > reprThresholdSq) {
+          continue;
+        }
+        for (const unsigned char *oldDescripor : descriptors.at(iter->first)) {
+          const uint32_t dist = brisk::Hamming::PopcntofXORed(ddata + 48 * k, oldDescripor, 3);
+          if (dist < distMin) {
+            distMin = dist;
+            kMin = k;
+          }
+        }
+      }
+      // now get best match
+      if (distMin < briskMatchingThreshold_) {
+        ctr++;
+        const KeypointIdentifier kid(framesInOut->id(), im, kMin);
+        points[iter->first] = iter->second;
+        matches[kid] = iter->first;
+      }
+    }
+  }
+
+  loopClosureDescriptorMatchingTimer.stop();
+
+  if (ctr < minInliers || points.size() < 8) {
+    return false;
+  }
+
+  // run 3d2d RANSAC
+  // create a AbsolutePoseSac problem and RANSAC
+  opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter adapter(points,
+                                                                      matches,
+                                                                      framesInOut->cameraSystem(),
+                                                                      framesInOut);
+  typedef opengv::sac_problems::absolute_pose::FrameAbsolutePoseSacProblem<
+    opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter>
+    LoopclosureAbsoluteModel;
+  opengv::sac::Ransac<LoopclosureAbsoluteModel> ransac;
+  std::shared_ptr<LoopclosureAbsoluteModel> absposeproblem_ptr(
+    new LoopclosureAbsoluteModel(adapter, LoopclosureAbsoluteModel::Algorithm::GP3P));
+  ransac.sac_model_ = absposeproblem_ptr;
+  ransac.threshold_ = 16;
+  ransac.max_iterations_ = 50;
+  // initial guess not needed...
+  // run the ransac
+  if (adapter.getNumberCorrespondences() < 7) {
+    return false;
+  }
+  TimerSwitchable ransacLoopClosureTimer("2.05 loop closure ransacking");
+  ransac.computeModel(0);
+  const int numInliers = int(ransac.inliers_.size());
+  const double inlierRatio = double(ransac.inliers_.size())
+                             / double(adapter.getNumberCorrespondences());
+
+  ransacLoopClosureTimer.stop();
+  if (numInliers < minInliers || inlierRatio < 0.7) {
+    return false;
+  }
+  // remember inliers
+  const size_t numCorrespondences = adapter.getNumberCorrespondences();
+  std::vector<bool> inliers(numCorrespondences, false);
+  for (size_t i = 0; i < ransac.inliers_.size(); ++i) {
+    inliers.at(size_t(ransac.inliers_.at(i))) = true;
+  }
+
+  // check distinciveness of survived matches
+  float sum = 0.0;
+  for (size_t im = 0; im < numCameras_; ++im) {
+    Eigen::Matrix<float, Eigen::Dynamic, 48 * 8> descriptorMatrix(ransac.inliers_.size(), 48 * 8);
+    int inlierCtr = 0;
+    int ctr2 = 0;
+    for (const auto &match : matches) {
+      if (match.first.cameraIndex != im) {
+        ctr2++;
+        continue;
+      }
+      const uchar *desc = framesInOut->keypointDescriptor(match.first.cameraIndex,
+                                                          match.first.keypointIndex);
+      if (inliers[ctr2]) {
+        for (size_t b = 0; b < 48; b++) {
+          for (size_t c = 0; c < 8; c++) {
+            if (desc[b] & (1 << c)) {
+              descriptorMatrix(inlierCtr, b * 8 + c) = 1.0;
+            } else {
+              descriptorMatrix(inlierCtr, b * 8 + c) = 0.0;
+            }
+          }
+        }
+        inlierCtr++;
+      }
+      ctr2++;
+    }
+    if (inlierCtr > 0) {
+      descriptorMatrix.conservativeResize(inlierCtr, 48 * 8);
+      Eigen::Matrix<float, 1, 48 * 8> stdev
+        = ((descriptorMatrix.rowwise() - descriptorMatrix.colwise().mean()).colwise().squaredNorm()
+           / (descriptorMatrix.rows() - 1))
+            .cwiseSqrt();
+      sum += float(inlierCtr) * stdev.sum();
+    }
+  }
+
+  const float avg = sum / float(ransac.inliers_.size());
+  if (avg < 182.0 && ransac.inliers_.size() < 20) {
+    LOG(INFO) << framesInOut->id() << "->component frames : "
+              << "Rejecting loop closure due to indistincive descriptors (" << avg << ")";
+    return false;
+  }
+
+  // refine
+  TimerSwitchable loopClosureRefinementTimer("2.06 loop closure pose refinement");
+  const uint64_t frameId = framesInOut->id();
+  Eigen::Matrix4d T_AS_new_mat = Eigen::Matrix4d::Identity();
+  T_AS_new_mat.topLeftCorner<3, 4>() = ransac.model_coefficients_;
+  T_AS_new = kinematics::Transformation(T_AS_new_mat);
+
+  // set up ceres problem
+  ::ceres::Problem::Options problemOptions;
+  problemOptions.manifold_ownership = ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  problemOptions.loss_function_ownership = ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  problemOptions.cost_function_ownership = ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  ::ceres::Problem quickSolver(problemOptions);
+  ::ceres::CauchyLoss cauchyLoss(3);
+  ceres::PoseManifold pose6dParameterisation;
+  ceres::HomogeneousPointManifold homogeneousPointParameterisation;
+
+  // parameters: sensor pose and extrinsics
+  std::shared_ptr<ceres::PoseParameterBlock> pose(new ceres::PoseParameterBlock(T_AS_new, 1));
+  quickSolver.AddParameterBlock(pose->parameters(), 7, &pose6dParameterisation);
+  std::vector<std::shared_ptr<ceres::PoseParameterBlock>> extrinsics;
+  for (size_t i = 0; i < framesInOut->numFrames(); ++i) {
+    kinematics::Transformation T_SC = estimator.extrinsics(StateId(frameId), uchar(i));
+    extrinsics.push_back(
+      std::shared_ptr<ceres::PoseParameterBlock>(new ceres::PoseParameterBlock(T_SC, i + 2)));
+    quickSolver.AddParameterBlock(extrinsics.back()->parameters(), 7, &pose6dParameterisation);
+    quickSolver.SetParameterBlockConstant(extrinsics.back()->parameters());
+  }
+  const size_t landmarkIdOffset = framesInOut->numFrames() + 2;
+  std::map<size_t, std::shared_ptr<ceres::ParameterBlock>> lms;
+  std::vector<std::shared_ptr<ceres::ReprojectionError2dBase>> reprojectionErrors;
+  std::vector<std::pair<const double *, const double *>> extrinsicsAndLandmarks;
+
+  // count inlier matches per old frame
+  std::vector<int> matchesPerOldFrame(oldFrames.size(), 0);
+
+  // add error terms and create landmarks if necessary
+  for (size_t k = 0; k < numCorrespondences; ++k) {
+    if (inliers[k]) {
+      // get the landmark id:
+      size_t camIdx = size_t(adapter.camIndex(k));
+      size_t keypointIdx = size_t(adapter.keypointIndex(k));
+      KeypointIdentifier kid(frameId, camIdx, keypointIdx);
+      LandmarkId lmId = matches.at(kid);
+      for (size_t o : landmarkOldFrames.at(lmId)) {
+        matchesPerOldFrame[o]++;
+      }
+      const size_t solverId = lmId.value() + landmarkIdOffset;
+      std::shared_ptr<ceres::ParameterBlock> landmark;
+      if (!lms.count(solverId)) {
+        landmark.reset(
+          new ceres::HomogeneousPointParameterBlock(points.at(lmId), solverId));
+        quickSolver.AddParameterBlock(landmark->parameters(), 4, &homogeneousPointParameterisation);
+        quickSolver.SetParameterBlockConstant(landmark->parameters());
+        lms[solverId] = landmark;
+      } else {
+        landmark = lms.at(solverId);
+      }
+      Eigen::Vector2d kp;
+      if (framesInOut->getKeypoint(camIdx, keypointIdx, kp)) {
+        double size = 1.0;
+        framesInOut->getKeypointSize(camIdx, keypointIdx, size);
+        switch (distortionType) {
+        case okvis::cameras::NCameraSystem::RadialTangential: {
+          std::shared_ptr<
+            ceres::ReprojectionError<cameras::PinholeCamera<cameras::RadialTangentialDistortion>>>
+            reprojectionError(new ceres::ReprojectionError<
+                              cameras::PinholeCamera<cameras::RadialTangentialDistortion>>(
+              framesInOut->geometryAs<cameras::PinholeCamera<cameras::RadialTangentialDistortion>>(
+                camIdx),
+              camIdx,
+              kp,
+              64.0 / (size * size) * Eigen::Matrix2d::Identity()));
+          reprojectionErrors.push_back(reprojectionError);
+          quickSolver.AddResidualBlock(reprojectionError.get(),
+                                       &cauchyLoss,
+                                       pose->parameters(),
+                                       landmark->parameters(),
+                                       extrinsics[camIdx]->parameters());
+          break;
+        }
+        case okvis::cameras::NCameraSystem::Equidistant: {
+          std::shared_ptr<
+            ceres::ReprojectionError<cameras::PinholeCamera<cameras::EquidistantDistortion>>>
+            reprojectionError(
+              new ceres::ReprojectionError<cameras::PinholeCamera<cameras::EquidistantDistortion>>(
+                framesInOut->geometryAs<cameras::PinholeCamera<cameras::EquidistantDistortion>>(
+                  camIdx),
+                camIdx,
+                kp,
+                64.0 / (size * size) * Eigen::Matrix2d::Identity()));
+          reprojectionErrors.push_back(reprojectionError);
+          quickSolver.AddResidualBlock(reprojectionError.get(),
+                                       &cauchyLoss,
+                                       pose->parameters(),
+                                       landmark->parameters(),
+                                       extrinsics[camIdx]->parameters());
+          break;
+        }
+        case okvis::cameras::NCameraSystem::RadialTangential8: {
+          std::shared_ptr<
+            ceres::ReprojectionError<cameras::PinholeCamera<cameras::RadialTangentialDistortion8>>>
+            reprojectionError(new ceres::ReprojectionError<
+                              cameras::PinholeCamera<cameras::RadialTangentialDistortion8>>(
+              framesInOut->geometryAs<cameras::PinholeCamera<cameras::RadialTangentialDistortion8>>(
+                camIdx),
+              camIdx,
+              kp,
+              64.0 / (size * size) * Eigen::Matrix2d::Identity()));
+          reprojectionErrors.push_back(reprojectionError);
+          quickSolver.AddResidualBlock(reprojectionError.get(),
+                                       &cauchyLoss,
+                                       pose->parameters(),
+                                       landmark->parameters(),
+                                       extrinsics[camIdx]->parameters());
+          break;
+        }
+        default:
+          OKVIS_THROW(Exception, "Unsupported distortion type.")
+          break;
+        }
+        extrinsicsAndLandmarks.push_back(
+          std::pair<const double *, const double *>(landmark->parameters(),
+                                                    extrinsics[camIdx]->parameters()));
+      }
+    }
+  }
+
+  // get solution
+  ::ceres::Solver::Options solverOptions;
+  ::ceres::Solver::Summary summary;
+  solverOptions.num_threads = params.estimator.realtime_num_threads;
+  solverOptions.max_num_iterations = params.estimator.realtime_max_iterations;
+  solverOptions.minimizer_progress_to_stdout = false;
+  ::ceres::Solve(solverOptions, &quickSolver, &summary);
+  T_AS_new = pose->estimate();
+
+  // get uncertainty: lhs to be filled on the fly
+  H = Eigen::Matrix<double, 6, 6>::Zero();
+  int additionalOutliers = 0;
+  for (size_t e = 0; e < reprojectionErrors.size(); ++e) {
+    // fill lhs Hessian
+    const double *pars[3];
+    pars[0] = pose->parameters();
+    pars[1] = extrinsicsAndLandmarks.at(e).first;
+    pars[2] = extrinsicsAndLandmarks.at(e).second;
+    const auto &reprojectionError = reprojectionErrors.at(e);
+    double *jacobians[3];
+    double *jacobiansMinimal[3];
+    Eigen::Vector2d err;
+    Eigen::Matrix<double, 2, 7> jacobian;
+    Eigen::Matrix<double, 2, 6> jacobianMinimal;
+    jacobians[0] = jacobian.data();
+    jacobiansMinimal[0] = jacobianMinimal.data();
+    jacobians[1] = nullptr;
+    jacobiansMinimal[1] = nullptr;
+    jacobians[2] = nullptr;
+    jacobiansMinimal[2] = nullptr;
+    reprojectionError->EvaluateWithMinimalJacobians(pars, err.data(), jacobians, jacobiansMinimal);  
+    if (err.norm() > 3.0) {
+      additionalOutliers++;
+    } else {
+      H += jacobianMinimal.transpose() * jacobianMinimal;
+    }
+  }
+
+  const int numFinalInliers = int(ransac.inliers_.size())-additionalOutliers;
+  const double finalInlierRatio = double(numFinalInliers)
+                             / double(adapter.getNumberCorrespondences());
+  if (numFinalInliers < minInliers || finalInlierRatio < 0.7) {
+    return false;
+  }
+
+  loopClosureRefinementTimer.stop();
+
+  // the old frame with the most (inlier) matches
+  const size_t bestIdx = size_t(std::distance(
+    matchesPerOldFrame.begin(),
+    std::max_element(matchesPerOldFrame.begin(), matchesPerOldFrame.end())));
+  bestOldFrameId = StateId(oldFrames.at(bestIdx)->id());
+
+  // the (up to) numComponentFrames old frames with the most (inlier) matches
+  std::vector<size_t> order;
+  for (size_t o = 0; o < oldFrames.size(); ++o) {
+    if (matchesPerOldFrame[o] > 0) {
+      order.push_back(o);
+    }
+  }
+  const size_t numBest = std::min(numComponentFrames, order.size());
+  std::partial_sort(order.begin(), order.begin() + numBest, order.end(),
+                    [&matchesPerOldFrame](size_t a, size_t b) {
+                      return matchesPerOldFrame[a] > matchesPerOldFrame[b];
+                    });
+  bestOldFrameIds.clear();
+  for (size_t i = 0; i < numBest; ++i) {
+    bestOldFrameIds.insert(StateId(oldFrames.at(order[i])->id()));
+  }
+
+  return true;
+}
+
 // filtered DBoW query result
 int Frontend::getFilteredDBoWResult(const std::unique_ptr<DBoW> &dBow,
                                     const std::vector<std::vector<uchar>> &features,
@@ -804,6 +1252,44 @@ bool Frontend::dataAssociationAndInitialization(
   }
 
   /*MULTI-SESSION AND MULTI-AGENT*/
+  // first match current components
+  // deep copy of componentFrames_, element by element
+  std::map<uint64_t, std::set<StateId>> componentFramesCopy;
+  for (const auto & componentFramesEntry : componentFrames_) {
+    std::set<StateId> & framesCopy = componentFramesCopy[componentFramesEntry.first];
+    for (const auto & frameId : componentFramesEntry.second) {
+      framesCopy.insert(frameId);
+    }
+  }
+
+  // now match, using and modifying the original componentFrames_
+  for (auto & componentFramesEntry : componentFrames_) {
+    const uint64_t c = componentFramesEntry.first;
+    std::set<StateId> & componentFrames = componentFramesEntry.second;
+    if (componentFrames.empty()) {
+      continue;
+    }
+    std::vector<std::shared_ptr<const MultiFrame>> oldMultiFrames;
+    AlignedVector<kinematics::Transformation> T_ASolds;
+    for (const auto & componentFrame : componentFrames) {
+      oldMultiFrames.push_back(components_.at(c).multiFrames_.at(componentFrame));
+      T_ASolds.push_back(components_.at(c).fullGraph_->pose(componentFrame));
+    }
+    kinematics::Transformation T_ASnew = 
+        estimator.componentAlginment(c).inverse() * 
+        estimator.pose(StateId(framesInOut->id())); // needs prior...!
+    Eigen::Matrix<double, 6, 6> H;
+    StateId bestOldId;
+    if (!matchAndVerifyFrames(estimator, params, framesInOut,
+        oldMultiFrames, T_ASolds, T_ASnew, H, bestOldId, componentFrames, 3, 40)) {
+      continue;
+    }
+    std::cout << "matched to component " << c << " frame id " << bestOldId.value() << std::endl;
+    // add pose measurements to the estimator
+    estimator.addComponentRelativePoseMeasurement(StateId(framesInOut->id()), c, T_ASnew, H);
+  }
+
+  // now match with DBoW
   if (!estimator.isLoopClosing() && !estimator.isLoopClosureAvailable()
       && !estimator.needsFullGraphOptimisation() && isInitialized_) {
     for (uint64_t c = 0; c < componentDBows_.size(); ++c) {
@@ -817,6 +1303,10 @@ bool Frontend::dataAssociationAndInitialization(
       for (const auto & id : stateIds) {
 
         double p = id.second;
+
+        if(componentFramesCopy.count(c)){
+          if(componentFramesCopy.at(c).count(id.first)) continue; // already matched
+        }
 
         // get old multiframe
         MultiFramePtr oldMultiFrame = components_.at(c).multiFrames_.at(id.first);
@@ -843,7 +1333,9 @@ bool Frontend::dataAssociationAndInitialization(
           const kinematics::Transformation T_AS = 
               components_.at(c).fullGraph_->pose(id.first) * T_Sold_Snew;
           estimator.addComponentRelativePoseMeasurement(
-              StateId(framesInOut->id()), c, id.first, T_AS, H);
+              StateId(framesInOut->id()), c, T_AS, H);
+
+          std::cout << "re-localised to component " << c << " frame id " << id.first.value() << std::endl;
 
           // keep track of component frames
           componentFrames_[c].insert(id.first);
@@ -857,13 +1349,8 @@ bool Frontend::dataAssociationAndInitialization(
                               return a.second > b.second;
                             });
           for (size_t i = 0; i < numTop; ++i) {
-            componentFrames_[c].insert(StateId(covisSorted[i].second));
-            std::cout << covisSorted[i].second << " ";
+            componentFrames_[c].insert(StateId(covisSorted[i].first));
           }
-          std::cout << std::endl;
-
-          /// \TODO: get rid of me (visualisation only)
-          //estimator.T_AiS_[StateId(framesInOut->id())][c] = T_AS;
 
           break;
         }
