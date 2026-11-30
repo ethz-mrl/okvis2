@@ -530,7 +530,7 @@ bool ViGraph::computeCovisibilities()
     }
     for(auto i0=covisibilities.begin(); i0!=covisibilities.end(); ++i0) {
       for(auto i1=covisibilities.begin(); i1!=covisibilities.end(); ++i1) {
-        if(*i1>=*i0) {
+        if(*i1==*i0) {
           continue;
         }
         if(coObservationCounts_.find(*i0)==coObservationCounts_.end()) {
@@ -569,6 +569,13 @@ int ViGraph::covisibilities(StateId pose_i, StateId pose_j) const
     }
   }
   return 0;
+}
+
+void ViGraph::covisibilities(StateId pose_i, std::map<uint64_t, int> &pose_i_covisibilities) const {
+  OKVIS_ASSERT_TRUE(Exception, covisibilitiesComputed_, "covisibilities not yet computed")
+  if(coObservationCounts_.count(pose_i.value())) {
+    pose_i_covisibilities = coObservationCounts_.at(pose_i.value());
+  }
 }
 
 bool ViGraph::addRelativePoseConstraint(StateId poseId0, StateId poseId1,

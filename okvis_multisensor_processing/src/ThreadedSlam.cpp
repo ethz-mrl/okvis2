@@ -609,15 +609,7 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
   state.timestamp = multiFrame->timestamp();
   state.previousImuMeasurements = imuMeasurementsByFrame_.at(id);
   state.isKeyframe = estimator_.isKeyframe(id);
-
-  AlignedMap<uint64_t, kinematics::Transformation> T_AiW;
-  if (estimator_.T_AiS_.count(id)) {
-    AlignedMap<uint64_t, kinematics::Transformation> T_AiS = estimator_.T_AiS_.at(id);
-    for (const auto &T_AS : T_AiS) {
-      T_AiW[T_AS.first] = T_AS.second * T_WS.inverse();
-    }
-  }
-  state.T_AiW = T_AiW;
+  estimator_.getComponentAlginments(state.T_AiW);
   estimator_.getObservedIds(state.id, state.covisibleFrameIds);
 
   TrackingState trackingState;

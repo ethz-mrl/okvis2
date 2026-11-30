@@ -325,6 +325,36 @@ class ViSlamBackend //: public VioBackendInterface
     return realtimeGraph_.extrinsics(id, camIdx);
   }
 
+   /**
+   * @brief Get the component alignment (T_WA).
+   * @param componentId The component's ID.
+   * @return The pose (T_WA).
+   */
+  const kinematics::TransformationCacheless & componentAlginment(uint64_t componentId) const {
+    return realtimeGraph_.T_WA_.at(componentId).estimate();
+  }
+
+   /**
+   * @brief Get the component alignments (T_WA).
+   * @param T_WA The alignment poses.
+   * @return true If aligned with at least one component.
+   */
+  bool getComponentAlginments(okvis::AlignedMap<uint64_t, kinematics::Transformation> & T_WA) const {
+    for(const auto & c : realtimeGraph_.T_WA_) {
+      T_WA[c.first] = c.second.estimate();
+    }
+    return !T_WA.empty();
+  }
+
+  /**
+   * @brief Are we localised against this component?
+   * @param componentId The component's ID.
+   * @return True if we are localised.
+   */
+  bool isLocalised(uint64_t componentId) const {
+    return realtimeGraph_.T_WA_.count(componentId);
+  }
+
   /**
    * @brief Is a state a keyframe?
    * @param id The state ID in question.
@@ -701,8 +731,8 @@ private:
 
   double kptradius_ = 0.09; ///< Constant of how large keypoints should appear for overlap comp.
 
-  public: /// \todo remove this horrible hack once these are properly being estimated!
-  AlignedMap<StateId, AlignedMap<uint64_t, kinematics::Transformation>> T_AiS_; ///< Agent i to World pose (if available).
+  //public: /// \todo remove this horrible hack once these are properly being estimated!
+  //AlignedMap<StateId, AlignedMap<uint64_t, kinematics::Transformation>> T_AiS_; ///< Agent i to World pose (if available).
 };
 
 }  // namespace okvis

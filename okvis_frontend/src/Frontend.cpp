@@ -192,6 +192,7 @@ bool Frontend::loadComponent(std::string filename,
   if (!components_.back().load(filename)) {
     return false;
   }
+  components_.back().fullGraph_->computeCovisibilities();
 
   // create component DBoW
   componentDBows_.emplace_back(std::unique_ptr<DBoW>(new DBoW(dBow_->vocabulary)));
@@ -846,10 +847,23 @@ bool Frontend::dataAssociationAndInitialization(
 
           // keep track of component frames
           componentFrames_[c].insert(id.first);
-          std::cout << components_.at(c).fullGraph_->covisibilities(id.first, StateId(id.first.value()+1)) << std::enable_shared_from_this;
+          std::map<uint64_t, int> covis;
+          components_.at(c).fullGraph_->covisibilities(id.first, covis);
+          std::vector<std::pair<uint64_t, int>> covisSorted(covis.begin(), covis.end());
+          const size_t numTop = std::min<size_t>(3, covisSorted.size());
+          std::partial_sort(covisSorted.begin(), covisSorted.begin() + numTop, covisSorted.end(),
+                            [](const std::pair<uint64_t, int>& a,
+                               const std::pair<uint64_t, int>& b) {
+                              return a.second > b.second;
+                            });
+          for (size_t i = 0; i < numTop; ++i) {
+            componentFrames_[c].insert(StateId(covisSorted[i].second));
+            std::cout << covisSorted[i].second << " ";
+          }
+          std::cout << std::endl;
 
           /// \TODO: get rid of me (visualisation only)
-          estimator.T_AiS_[StateId(framesInOut->id())][c] = T_AS;
+          //estimator.T_AiS_[StateId(framesInOut->id())][c] = T_AS;
 
           break;
         }

@@ -403,6 +403,9 @@ class ViGraph
   /// \return Number of covisible landmarks.
   int covisibilities(StateId pose_i, StateId pose_j) const;
 
+  void covisibilities(StateId pose_i, 
+                      std::map<uint64_t, int> &pose_i_covisibilities) const;
+
   /// \brief Add a relative pose error between two poses in the graph.
   /// \param poseId0 ID of one pose.
   /// \param poseId1 ID of the other pose.
