@@ -740,8 +740,7 @@ private:
 
   double kptradius_ = 0.09; ///< Constant of how large keypoints should appear for overlap comp.
 
-  //public: /// \todo remove this horrible hack once these are properly being estimated!
-  //AlignedMap<StateId, AlignedMap<uint64_t, kinematics::Transformation>> T_AiS_; ///< Agent i to World pose (if available).
+  StateId lastComponentRelativePoseMeasurement_;
 };
 
 }  // namespace okvis

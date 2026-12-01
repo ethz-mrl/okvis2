@@ -230,7 +230,7 @@ bool ViGraphEstimator::freezePosesUntil(StateId stateId, bool removeInCeres)
 
 bool ViGraphEstimator::unfreezePosesFrom(StateId stateId)
 {
-  OKVIS_ASSERT_TRUE_DBG(Exception, states_.count(stateId), "State ID not found")
+  OKVIS_ASSERT_TRUE(Exception, states_.count(stateId), "State ID not found")
   for(auto riter = states_.rbegin(); riter != states_.rend(); ++riter) {
     riter->second.pose->setFixed(false);
     problem_->SetParameterBlockVariable(riter->second.pose->parameters());

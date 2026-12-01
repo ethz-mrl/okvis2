@@ -280,8 +280,27 @@ bool ViSlamBackend::addComponentRelativePoseMeasurement(
         poseId0, componentId, T_AS, information);
   }
 
-  return realtimeGraph_.addComponentRelativePoseMeasurement(
+  const bool success = realtimeGraph_.addComponentRelativePoseMeasurement(
         poseId0, componentId, T_AS, information);
+
+  // also trigger loop optimisation if needed
+  if(lastComponentRelativePoseMeasurement_.isInitialised()) {
+    if(auxiliaryStates_.count(lastComponentRelativePoseMeasurement_)) {
+      if(isPoseGraphFrame(lastComponentRelativePoseMeasurement_)) {
+        fullGraph_.unfreezePosesFrom(lastComponentRelativePoseMeasurement_);
+        fullGraph_.unfreezeSpeedAndBiasesFrom(lastComponentRelativePoseMeasurement_);
+        needsFullGraphOptimisation_ = true;
+        //std::cout << "=== TRIGGER FULL GRAPH OPTIMISATION" << std::endl;
+      }
+    }
+  }
+  if(!isKeyframe(poseId0)) {
+    lastComponentRelativePoseMeasurement_ = currentKeyframeStateId();
+  } else {
+    lastComponentRelativePoseMeasurement_ = poseId0;
+  }
+
+  return success;
 }
 
 bool ViSlamBackend::removeObservation(StateId stateId, size_t camIdx,
