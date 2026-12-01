@@ -716,6 +716,15 @@ private:
 
   std::set<StateId> updatedStatesLoopClosureAttempt_; ///< States updated in loop-closure attempt.
 
+    struct AddComponentRelativePoseMeasurementBacklog {
+    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    StateId poseId0;
+    uint64_t componentId;
+    const kinematics::Transformation  T_AS;
+    const Eigen::Matrix<double, 6, 6> information;
+  };
+  AlignedVector<AddComponentRelativePoseMeasurementBacklog> addComponentRelativePoseMeasurementBacklog_; ///< Backlog to add to fullGraph_.
+
   /// \brief Helper struct for relative poses.
   struct RelPoseInfo {
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW

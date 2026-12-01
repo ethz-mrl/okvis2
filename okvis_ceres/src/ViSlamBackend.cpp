@@ -273,7 +273,8 @@ bool ViSlamBackend::addComponentRelativePoseMeasurement(
 {
   if(isLoopClosing_ || isLoopClosureAvailable_) {
     touchedStates_.insert(poseId0);
-    OKVIS_THROW(Exception, "not supported during loop-closure");
+    addComponentRelativePoseMeasurementBacklog_.push_back(
+      AddComponentRelativePoseMeasurementBacklog{poseId0, componentId, T_AS, information});
   } else {
     fullGraph_.addComponentRelativePoseMeasurement(
         poseId0, componentId, T_AS, information);
@@ -1661,6 +1662,12 @@ bool ViSlamBackend::synchroniseRealtimeAndFullGraph(std::vector<StateId> &update
   touchedLandmarks_.clear();
 
   // adopt component alignments
+  for(const auto & backlog : addComponentRelativePoseMeasurementBacklog_) {
+    if(fullGraph_.states_.count(backlog.poseId0)){
+      fullGraph_.addComponentRelativePoseMeasurement(
+          backlog.poseId0, backlog.componentId, backlog.T_AS, backlog.information);
+    }
+  }
   for(const auto & c : fullGraph_.T_WA_) {
     realtimeGraph_.T_WA_.at(c.first).setEstimate(c.second.estimate()); 
   }
