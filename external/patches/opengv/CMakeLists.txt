@@ -3,7 +3,9 @@ project(opengv VERSION 1.0 LANGUAGES CXX)
 
 # okvis2: remove hardcoded options to inherit them from okvis2
 
-set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/modules/")
+# okvis2: patched modules (e.g. FindEigen.cmake supporting Eigen >= 5) take precedence
+set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../patches/opengv/modules/"
+    ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/modules/")
 find_package(Eigen REQUIRED)
 set(ADDITIONAL_INCLUDE_DIRS ${EIGEN_INCLUDE_DIRS} ${EIGEN_INCLUDE_DIR}/unsupported)
 
