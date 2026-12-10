@@ -10,6 +10,8 @@ option (USE_SYSTEM_CERES
         "Use ceres via find_package rather than downloading it as part of okvis" OFF)
 option (BUILD_APPS
         "Builds a demo app (which require boost and OpenCV highgui)" ON)
+option (BUILD_OKVIS_TRAJECTORY
+        "Builds the headless dataset runner okvis_trajectory (no highgui)" ON)
 option (BUILD_TESTS
         "Builds all gtests" OFF)
 option (BUILD_ROS2
@@ -82,6 +84,21 @@ add_subdirectory(okvis_timing)
 add_subdirectory(okvis_ceres)
 add_subdirectory(okvis_frontend)
 add_subdirectory(okvis_multisensor_processing)
+
+if(BUILD_OKVIS_TRAJECTORY)
+  add_executable(okvis_trajectory okvis_apps/src/okvis_trajectory.cpp)
+  target_link_libraries(okvis_trajectory PRIVATE okvis::MultisensorProcessing)
+  target_compile_options(okvis_trajectory
+    PUBLIC
+      ${OKVIS_PUBLIC_CXX_FLAGS}
+    PRIVATE
+      ${OKVIS_PRIVATE_CXX_FLAGS}
+  )
+  # The DBoW2 vocabulary is loaded from --vocabulary-dir, which defaults to the
+  # directory of the executable, so ship it alongside.
+  install(TARGETS okvis_trajectory RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES resources/small_voc.yml.gz DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 
 if(BUILD_APPS)
   find_package(Boost REQUIRED COMPONENTS filesystem)
