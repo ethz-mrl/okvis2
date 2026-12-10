@@ -153,6 +153,7 @@ struct EstimatorParameters {
   int full_graph_num_threads; ///< Number of threads for the full (background) optimisation.
   double p_dbow; ///< Match threshold for dBoW -- unfortunately this varies with setups.
   double drift_percentage_heuristic; ///< % allowed drift in loop closures rel. to dist. travelled.
+  bool publish_state_only = false; ///< Publish only the newest state per frame (no updated states/landmarks).
 };
 
 /**

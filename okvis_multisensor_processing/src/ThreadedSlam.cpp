@@ -628,7 +628,13 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
     }
   }
   state.T_AiW = T_AiW;
-  estimator_.getObservedIds(state.id, state.covisibleFrameIds);
+  // State-only publishing skips the covisibility, overlap, updated-state and landmark book-keeping.
+  // Realtime IMU propagation reads the updated states, so it keeps the full publication.
+  const bool publishStateOnly =
+      parameters_.estimator.publish_state_only && !realtimePropagation_;
+  if(!publishStateOnly) {
+    estimator_.getObservedIds(state.id, state.covisibleFrameIds);
+  }
 
   TrackingState trackingState;
   trackingState.id = id;
@@ -642,13 +648,26 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
   } else {
     trackingState.trackingQuality = TrackingQuality::Good;
   }
-  trackingState.currentKeyframeId = estimator_.mostOverlappedStateId(id, false);
+  // Uninitialised on the state-only path: the reference keyframe needs the overlap search.
+  trackingState.currentKeyframeId =
+      publishStateOnly ? StateId() : estimator_.mostOverlappedStateId(id, false);
 
   // re-propagate
   hasStarted_.store(true);
 
   // now publish
-  if(optimisedGraphCallback_) {
+  if(optimisedGraphCallback_ && publishStateOnly) {
+    PublicationData publicationData;
+    publicationData.state = state;
+    publicationData.trackingState = trackingState;
+    publicationData.updatedStates.reset(new AlignedMap<StateId, State>());
+    publicationData.landmarksPublish.reset(new MapPointVector());
+    affectedStates_.clear();
+    const bool overrun = publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
+    if(overrun) {
+      LOG(ERROR) << "publication (state only) overrun: dropping";
+    }
+  } else if(optimisedGraphCallback_) {
     // current state & tracking info via State and Tracking State.
     // the graph:
     std::vector<StateId> updatedStateIds;

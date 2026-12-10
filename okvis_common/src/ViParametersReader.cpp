@@ -283,6 +283,10 @@ void ViParametersReader::readConfigFile(const std::string& filename) {
              viParameters_.estimator.p_dbow);
   parseEntry(file["estimator_parameters"], "drift_percentage_heuristic",
              viParameters_.estimator.drift_percentage_heuristic);
+  if (!file["estimator_parameters"]["publish_state_only"].empty()) {
+    parseEntry(file["estimator_parameters"], "publish_state_only",
+               viParameters_.estimator.publish_state_only);
+  }
 
   // Some options for how and what to output.
   parseEntry(file["output_parameters"], "display_matches",
