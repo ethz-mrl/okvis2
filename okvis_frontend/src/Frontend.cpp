@@ -1442,8 +1442,9 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       landmarkToMatch.r_W.conservativeResize(3,o + 1);
       dataPtr += (o + 1) *48;
 
-      if(landmarkToMatch.descriptors.rows==0) {
-        // no observations -- weird.
+      if(landmarkToMatch.kids.empty()) {
+        // No observation was stored (none exist, all failed the viewpoint/scale gates, or none scored below
+        // the initial 1.0), so the cropped row 0 and e_W/r_W column 0 are uninitialised pool memory: skip.
         continue;
       }
 
