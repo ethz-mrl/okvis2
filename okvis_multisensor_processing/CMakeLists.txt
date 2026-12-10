@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.8...3.30)
 find_package(Boost REQUIRED COMPONENTS filesystem)
 find_package(Eigen3 REQUIRED)
 find_package(Glog REQUIRED)
-find_package(OpenCV REQUIRED core imgcodecs imgproc highgui)
+find_package(OpenCV REQUIRED core imgcodecs imgproc)
 
 # Generate the configured header file
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/okvisConfig.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/okvis/okvisConfig.hpp" @ONLY)
