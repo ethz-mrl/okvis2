@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.8...3.30)
 project(okvis VERSION 2.0.0 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
 # options for build configuration
 option (USE_SYSTEM_BRISK
         "Use brisk via find_package rather than downloading it as part of okvis" OFF)
@@ -393,7 +395,6 @@ if(BUILD_ROS2)
 endif(BUILD_ROS2)
 
 # The directory where the .cmake files will be installed
-include(GNUInstallDirs)
 if(WIN32 AND NOT CYGWIN)
     set(INSTALL_CMAKEDIR "${PACKAGE_NAME}/cmake")
 elseif(APPLE)
