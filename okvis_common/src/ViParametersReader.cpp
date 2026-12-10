@@ -269,6 +269,10 @@ void ViParametersReader::readConfigFile(const std::string& filename) {
              viParameters_.estimator.enforce_realtime);
   parseEntry(file["estimator_parameters"], "realtime_min_iterations",
              viParameters_.estimator.realtime_min_iterations);
+  if (!file["estimator_parameters"]["realtime_explicit_schur_ordering"].empty()) {
+    parseEntry(file["estimator_parameters"], "realtime_explicit_schur_ordering",
+               viParameters_.estimator.realtime_explicit_schur_ordering);
+  }
   parseEntry(file["estimator_parameters"], "realtime_max_iterations",
              viParameters_.estimator.realtime_max_iterations);
   parseEntry(file["estimator_parameters"], "realtime_time_limit",

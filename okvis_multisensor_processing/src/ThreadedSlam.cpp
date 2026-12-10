@@ -101,6 +101,8 @@ void ThreadedSlam::init()
     estimator_.addCamera(parameters_.camera);
   }
   estimator_.setDetectorUniformityRadius(parameters_.frontend.detection_threshold); 
+  estimator_.setRealtimeExplicitSchurOrdering(
+      parameters_.estimator.realtime_explicit_schur_ordering);
 
   // time limit if requested
   if(parameters_.estimator.enforce_realtime) {

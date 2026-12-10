@@ -146,6 +146,7 @@ struct EstimatorParameters {
   bool do_final_ba; ///< Whether to run a final full BA.
   bool enforce_realtime; ///< Whether to limit the time budget for optimisation.
   int realtime_min_iterations; ///< Minimum number of iterations always performed.
+  bool realtime_explicit_schur_ordering = false; ///< Eliminate landmarks first in realtime solves.
   int realtime_max_iterations; ///< Never do more than these, even if not converged.
   double realtime_time_limit; ///< Time budget for realtime optimisation. [s]
   int realtime_num_threads; ///< Number of threads for the realtime optimisation.

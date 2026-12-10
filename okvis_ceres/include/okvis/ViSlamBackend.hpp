@@ -242,6 +242,12 @@ class ViSlamBackend //: public VioBackendInterface
       int numIter, std::vector<StateId>& updatedStates,
       int numThreads = 1, bool verbose = false, bool onlyNewestState = false, bool isInitialised = true);
 
+  /// \brief Give full realtime solves an explicit Schur ordering (landmarks eliminated first).
+  /// \param explicitOrdering If false, Ceres picks the ordering itself (upstream behaviour).
+  void setRealtimeExplicitSchurOrdering(bool explicitOrdering) {
+    realtimeExplicitSchurOrdering_ = explicitOrdering;
+  }
+
   /**
    * @brief Set a time limit for the realtime problem optimisation process.
    * @param[in] timeLimit Time limit in seconds. If timeLimit < 0 the time limit is removed.
@@ -656,6 +662,7 @@ private:
   ///
   std::set<StateId> imuFrames_; ///< All the current IMU frames.
   std::set<StateId> keyFrames_; ///< All the current keyframes.
+  bool realtimeExplicitSchurOrdering_ = false; ///< Landmarks-first ordering in full realtime solves.
   ///
 
   // underlying graphs;

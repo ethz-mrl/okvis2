@@ -38,6 +38,7 @@
 
 #include <fstream>
 #include <string>
+#include <unordered_set>
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
@@ -739,6 +740,28 @@ void ViSlamBackend::optimiseRealtimeGraph(
         realtimeGraph_.states_.at(StateId(1)).pose->estimate().r(),
         realtimeGraph_.states_.rbegin()->second.pose->estimate().q());
     realtimeGraph_.setPose(realtimeGraph_.states_.rbegin()->first, T_WS);
+  }
+
+  // With an explicit ordering Ceres detects the static block sizes and uses its compiled
+  // SchurEliminator specialisation; its automatic ordering falls back to the dynamic one.
+  if(realtimeExplicitSchurOrdering_) {
+    if(onlyNewestState) {
+      realtimeGraph_.options_.linear_solver_ordering.reset();
+    } else {
+      std::shared_ptr<::ceres::ParameterBlockOrdering> ordering(
+            new ::ceres::ParameterBlockOrdering());
+      std::unordered_set<const double*> landmarkBlocks;
+      landmarkBlocks.reserve(2 * realtimeGraph_.landmarks_.size());
+      for(const auto & landmark : realtimeGraph_.landmarks_) {
+        landmarkBlocks.insert(landmark.second.hPoint->parameters());
+      }
+      std::vector<double*> parameterBlocks;
+      realtimeGraph_.problem_->GetParameterBlocks(&parameterBlocks);
+      for(double* block : parameterBlocks) {
+        ordering->AddElementToGroup(block, landmarkBlocks.count(block) ? 0 : 1);
+      }
+      realtimeGraph_.options_.linear_solver_ordering = ordering;
+    }
   }
 
   // freeze if requested
