@@ -130,6 +130,27 @@ std::string trajectoryMode(const okvis::ViParameters& parameters) {
   return mode;
 }
 
+/// \brief Every camera's EuRoC mask directory (mask<N>/data beside cam<N>) that is missing or holds no PNG.
+std::vector<std::string> unusableEgoMaskDirectories(const std::filesystem::path& dataset, int numCameras) {
+  std::vector<std::string> unusable;
+  for (int camera = 0; camera < numCameras; ++camera) {
+    const std::filesystem::path directory = dataset / ("mask" + std::to_string(camera)) / "data";
+    bool hasPng = false;
+    if (std::filesystem::is_directory(directory)) {
+      for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".png") {
+          hasPng = true;
+          break;
+        }
+      }
+    }
+    if (!hasPng) {
+      unusable.push_back(directory.string());
+    }
+  }
+  return unusable;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -183,14 +204,34 @@ int main(int argc, char** argv) {
         (datasetPath / ("okvis2-" + mode + "-final_trajectory.csv")).string();
   }
 
+  const int numCameras = int(parameters.nCameraSystem.numCameras());
+  // Fail before streaming rather than estimate a camera unmasked; a frame whose own PNG is missing, unreadable or
+  // the wrong size stops the reader mid-run (egoMaskFailed, checked after streaming).
+  if (parameters.frontend.use_ego_masks) {
+    if (options.rpg) {
+      LOG(ERROR) << "use_ego_masks is set but the RPG reader never delivers masks.";
+      return EXIT_FAILURE;
+    }
+    const std::vector<std::string> unusable = unusableEgoMaskDirectories(datasetPath, numCameras);
+    if (!unusable.empty()) {
+      for (const std::string& directory : unusable) {
+        LOG(ERROR) << "use_ego_masks is set but " << directory << " is missing or has no PNG.";
+      }
+      return EXIT_FAILURE;
+    }
+    std::cout << "Ego masks: on for " << numCameras << " cameras" << std::endl;
+  }
+
   const okvis::Duration deltaT(0.0);
   std::shared_ptr<okvis::DatasetReaderBase> datasetReader;
-  const int numCameras = int(parameters.nCameraSystem.numCameras());
+  std::shared_ptr<okvis::DatasetReader> eurocReader;
   if (options.rpg) {
     datasetReader.reset(new okvis::RpgDatasetReader(options.dataset, deltaT, numCameras));
   } else {
-    datasetReader.reset(new okvis::DatasetReader(
-        options.dataset, numCameras, parameters.camera.sync_cameras, deltaT));
+    eurocReader = std::make_shared<okvis::DatasetReader>(
+        options.dataset, numCameras, parameters.camera.sync_cameras, deltaT);
+    eurocReader->setLoadEgoMasks(parameters.frontend.use_ego_masks);
+    datasetReader = eurocReader;
   }
 
   okvis::ThreadedSlam estimator(parameters, options.vocabularyDirectory);
@@ -213,7 +254,7 @@ int main(int argc, char** argv) {
                 std::placeholders::_2, std::placeholders::_3));
   datasetReader->setImagesCallback(
       std::bind(&okvis::ThreadedSlam::addImages, &estimator, std::placeholders::_1,
-                std::placeholders::_2, std::placeholders::_3));
+                std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
 
   const okvis::Time startTime = okvis::Time::now();
   datasetReader->startStreaming();
@@ -237,6 +278,10 @@ int main(int argc, char** argv) {
   }
 
   estimator.stopThreading();
+  if (eurocReader && eurocReader->egoMaskFailed()) {
+    LOG(ERROR) << "Stopped on a bad ego-body mask; no final trajectory written.";
+    return EXIT_FAILURE;
+  }
   if (parameters.estimator.do_final_ba) {
     std::cout << "Final full BA..." << std::endl;
     // Refined extrinsics are printed to stdout from within the backend.
