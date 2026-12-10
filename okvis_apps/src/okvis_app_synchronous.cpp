@@ -96,13 +96,20 @@ int main(int argc, char **argv)
   // the folder path
   std::string path(argv[2]);
   std::shared_ptr<okvis::DatasetReaderBase> datasetReader;
+  std::shared_ptr<okvis::DatasetReader> eurocReader;
+  if(rpg && parameters.frontend.use_ego_masks){
+    LOG(ERROR) << "use_ego_masks is set but the RPG reader never delivers masks.";
+    return EXIT_FAILURE;
+  }
   if(rpg){
     datasetReader.reset(new okvis::RpgDatasetReader(
                           path, deltaT, int(parameters.nCameraSystem.numCameras())));
   } else {
-    datasetReader.reset(new okvis::DatasetReader(
+    eurocReader.reset(new okvis::DatasetReader(
                           path, int(parameters.nCameraSystem.numCameras()),
                           parameters.camera.sync_cameras, deltaT));
+    eurocReader->setLoadEgoMasks(parameters.frontend.use_ego_masks);
+    datasetReader = eurocReader;
   }
 
   // also check DBoW2 vocabulary
@@ -140,7 +147,7 @@ int main(int argc, char **argv)
                   std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
   datasetReader->setImagesCallback(
         std::bind(&okvis::ThreadedSlam::addImages, &estimator, std::placeholders::_1,
-                  std::placeholders::_2, std::placeholders::_3));
+                  std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
 
   // start
   okvis::Time startTime = okvis::Time::now();
@@ -168,6 +175,10 @@ int main(int argc, char **argv)
     // check if done
     if(!datasetReader->isStreaming()) {
       estimator.stopThreading();
+      if(eurocReader && eurocReader->egoMaskFailed()) {
+        LOG(ERROR) << "Stopped on a bad ego-body mask; no final trajectory written.";
+        return EXIT_FAILURE;
+      }
       LOG(INFO) << "Finished!" << std::endl;
       if(parameters.estimator.do_final_ba) {
         LOG(INFO) << "final full BA...";

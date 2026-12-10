@@ -136,6 +136,12 @@ void MultiFrame::setDepthImage(size_t cameraIdx, const cv::Mat & depthImage)
   frames_[cameraIdx].setDepthImage(depthImage);
 }
 
+void MultiFrame::setMask(size_t cameraIdx, const cv::Mat & mask)
+{
+  OKVIS_ASSERT_TRUE_DBG(Exception, cameraIdx < frames_.size(), "Out of range")
+  frames_[cameraIdx].setMask(mask);
+}
+
 // Set the geometry
 void MultiFrame::setGeometry(
     size_t cameraIdx, std::shared_ptr<const cameras::CameraBase> cameraGeometry)
@@ -180,6 +186,12 @@ const cv::Mat & MultiFrame::depthImage(size_t cameraIdx) const
   return frames_[cameraIdx].depthImage();
 }
 
+const cv::Mat & MultiFrame::mask(size_t cameraIdx) const
+{
+  OKVIS_ASSERT_TRUE_DBG(Exception, cameraIdx < frames_.size(), "Out of range")
+  return frames_[cameraIdx].mask();
+}
+
 // get the base class geometry (will be slow to use)
 std::shared_ptr<const cameras::CameraBase> MultiFrame::geometry(
     size_t cameraIdx) const
@@ -203,6 +215,12 @@ int MultiFrame::detect(size_t cameraIdx)
 {
   OKVIS_ASSERT_TRUE_DBG(Exception, cameraIdx < frames_.size(), "Out of range")
   return frames_[cameraIdx].detect();
+}
+
+int MultiFrame::removeMaskedKeypoints(size_t cameraIdx)
+{
+  OKVIS_ASSERT_TRUE_DBG(Exception, cameraIdx < frames_.size(), "Out of range")
+  return frames_[cameraIdx].removeMaskedKeypoints();
 }
 
 // Describe keypoints. This uses virtual function calls.

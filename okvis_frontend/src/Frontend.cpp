@@ -260,6 +260,7 @@ bool Frontend::detectAndDescribe(size_t cameraIndex, std::shared_ptr<okvis::Mult
 
   // detect
   frameOut->detect(cameraIndex);
+  frameOut->removeMaskedKeypoints(cameraIndex);
 
   // extract
   frameOut->describe(cameraIndex);

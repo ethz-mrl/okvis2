@@ -45,6 +45,34 @@
 
 #include <okvis/ViInterface.hpp>
 #include <okvis/DatasetReader.hpp>
+#include <okvis/assert_macros.hpp>
+
+namespace {
+
+cv::Mat loadEgoMask(const std::string& imageFilename, const cv::Size& imageSize) {
+  const boost::filesystem::path imagePath(imageFilename);
+  const boost::filesystem::path camDir = imagePath.parent_path().parent_path();
+  const std::string camName = camDir.filename().string();
+  OKVIS_ASSERT_TRUE(
+      okvis::DatasetReader::Exception, camName.size() >= 4 && camName.compare(0, 3, "cam") == 0,
+      "ego-body masks need images under cam<N>/data:" << std::endl << imageFilename)
+  const std::string maskName = "mask" + camName.substr(3);
+  const boost::filesystem::path maskPath =
+      camDir.parent_path() / maskName / "data" / imagePath.filename();
+  OKVIS_ASSERT_TRUE(
+      okvis::DatasetReader::Exception, boost::filesystem::is_regular_file(maskPath),
+      "missing ego-body mask:" << std::endl << maskPath.string())
+  cv::Mat mask = cv::imread(maskPath.string(), cv::IMREAD_GRAYSCALE);
+  OKVIS_ASSERT_TRUE(
+      okvis::DatasetReader::Exception, !mask.empty(),
+      "unreadable ego-body mask:" << std::endl << maskPath.string())
+  OKVIS_ASSERT_TRUE(
+      okvis::DatasetReader::Exception, mask.size() == imageSize,
+      "ego-body mask size does not match image:" << std::endl << maskPath.string())
+  return mask;
+}
+
+}  // namespace
 
 namespace okvis {
 
@@ -177,6 +205,19 @@ int DatasetReader::readCameraImageCsv(std::string folderString, size_t camIdx,
       std::make_pair(s0, path_ + "/" + folderString + std::to_string(camIdx) + "/data/" + s1));
   }
   return num_camera_images;
+}
+
+bool DatasetReader::loadEgoMaskOrStop(
+    const std::string& imageFilename, const cv::Size& imageSize, cv::Mat& mask) {
+  try {
+    mask = loadEgoMask(imageFilename, imageSize);
+    return true;
+  } catch (const Exception& e) {
+    LOG(ERROR) << e.what();
+    egoMaskFailed_ = true;
+    streaming_ = false;
+    return false;
+  }
 }
 
 bool DatasetReader::stopStreaming() {
@@ -331,6 +372,7 @@ void  DatasetReader::processing() {
     // add (unless at the end)...
     std::map<size_t, cv::Mat> images;
     std::map<size_t, cv::Mat> depthImages;
+    std::map<size_t, cv::Mat> masks;
     if(syncCameras_.count(i_min)) {
       if(iterators.cam_iterators.at(i_min) == allImageNames_.at(i_min).end()) {
         streaming_ = false;
@@ -350,6 +392,9 @@ void  DatasetReader::processing() {
               Exception, !filtered.empty(),
               "cam " << i << " missing image :" << std::endl << filename)
         images[i] = filtered;
+        if (loadEgoMasks_ && !loadEgoMaskOrStop(filename, filtered.size(), masks[i])) {
+          return;
+        }
         iterators.cam_iterators.at(i)++; // advance to next
       }
     } else {
@@ -366,6 +411,9 @@ void  DatasetReader::processing() {
         Exception, !filtered.empty(),
         "cam " << i_min << " missing image :" << std::endl << filename)
       images[i_min] = filtered;
+      if (loadEgoMasks_ && !loadEgoMaskOrStop(filename, filtered.size(), masks[i_min])) {
+        return;
+      }
       iterators.cam_iterators.at(i_min)++; // advance to next
     }
     if(allDepthImageNames_.count(i_min)) {
@@ -404,6 +452,10 @@ void  DatasetReader::processing() {
             Exception, !filtered.empty(),
             "cam " << i_min << " missing image :" << std::endl << filename)
         images[i_min] = filtered;
+        masks.erase(i_min);  // the mask must belong to the image that replaced images[i_min]
+        if (loadEgoMasks_ && !loadEgoMaskOrStop(filename, filtered.size(), masks[i_min])) {
+          return;
+        }
         iterators.cam_iterators.at(i_min)++; // advance to next
       }
     }
@@ -453,7 +505,7 @@ void  DatasetReader::processing() {
 
     // finally we are ready to call the callback
     for (auto& imagesCallback : imagesCallbacks_) {
-      imagesCallback(t, images, depthImages);
+      imagesCallback(t, images, depthImages, masks);
     }
     if(images.count(0) && !images.at(0).empty()) {
       ++counter_; // reference for counter is always image 0.

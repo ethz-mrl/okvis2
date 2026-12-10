@@ -95,6 +95,7 @@ class Frame
   /// \brief Copy constructor
   /// @param[in] other The other frame.
   inline Frame(const Frame& other) : image_(other.image_), depthImage_(other.depthImage_),
+    mask_(other.mask_),
     cameraGeometry_(other.cameraGeometry_), detector_(other.detector_),
     extractor_(other.extractor_), network_(other.network_),
     isClassified_(other.isClassified_.load())
@@ -111,6 +112,10 @@ class Frame
   /// \brief Set the frame depth image;
   /// @param[in] depthImage The depth image.
   inline void setDepthImage(const cv::Mat & depthImage);
+
+  /// \brief Set an optional binary ego-body mask (chest/hands). Nonzero pixels are dropped.
+  /// @param[in] mask 8-bit mask, same size as the image. Empty means no filtering.
+  inline void setMask(const cv::Mat & mask);
 
   /// \brief Set the geometry
   /// @param[in] cameraGeometry The camera geometry.
@@ -135,6 +140,13 @@ class Frame
   /// \brief Obtain the depth image
   /// \return The image.
   inline const cv::Mat & depthImage() const;
+
+  /// \brief Obtain the ego-body mask (empty if unused).
+  inline const cv::Mat & mask() const;
+
+  /// \brief Drop keypoints that fall on nonzero mask pixels. No-op if the mask is empty.
+  /// \return The number of remaining keypoints.
+  inline int removeMaskedKeypoints();
 
   /// \brief get the base class geometry (will be slow to use)
   /// \return The camera geometry.
@@ -253,6 +265,7 @@ class Frame
  protected:
   cv::Mat image_;  ///< the image as OpenCV's matrix
   cv::Mat depthImage_;  ///< the depth image as OpenCV's matrix
+  cv::Mat mask_;  ///< optional 8-bit ego-body mask, same size as image_
   std::shared_ptr<const cameras::CameraBase> cameraGeometry_;  ///< the camera geometry
   std::shared_ptr<cv::FeatureDetector> detector_;  ///< the detector
   std::shared_ptr<cv::DescriptorExtractor> extractor_;  ///< the extractor

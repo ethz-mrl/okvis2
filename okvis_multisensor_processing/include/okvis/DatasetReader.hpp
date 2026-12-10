@@ -101,6 +101,15 @@ public:
   /// @return Fraction read already.
   virtual double completion() const final;
 
+  /// @brief Load mask<N>/data/<image filename> for every cam<N> image and deliver it with the images.
+  ///        A missing, unreadable or wrong-size mask then stops streaming and sets egoMaskFailed().
+  ///        Call before startStreaming(). Off by default.
+  void setLoadEgoMasks(bool loadEgoMasks) { loadEgoMasks_ = loadEgoMasks; }
+
+  /// @brief True once a missing, unreadable or wrong-size ego-body mask stopped streaming. Set before
+  ///        isStreaming() turns false; the frame with the bad mask and all later ones were not delivered.
+  bool egoMaskFailed() const { return egoMaskFailed_; }
+
 private:
 
   /// @brief Read the camera csv file, that maps image filenames to timestamps.
@@ -109,11 +118,18 @@ private:
 
   /// @brief Main processing loop.
   void processing();
+
+  /// @brief Load the ego-body mask of imageFilename into mask. On failure log it, set egoMaskFailed_,
+  ///        stop streaming and return false: an exception would escape the processing thread.
+  bool loadEgoMaskOrStop(const std::string& imageFilename, const cv::Size& imageSize, cv::Mat& mask);
+
   std::thread processingThread_; ///< Thread running processing loop.
 
   std::string path_; ///< Dataset path.
 
   std::atomic_bool streaming_; ///< Are we streaming?
+  bool loadEgoMasks_ = false; ///< Load and deliver ego-body masks (setLoadEgoMasks).
+  std::atomic_bool egoMaskFailed_{false}; ///< A mask failed to load (egoMaskFailed).
   std::atomic_int counter_; ///< Number of images read yet.
   size_t numImages_ = 0; ///< Number of images to read.
 

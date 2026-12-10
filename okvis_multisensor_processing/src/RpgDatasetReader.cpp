@@ -269,7 +269,7 @@ void  RpgDatasetReader::processing() {
     }
     if(add) {
       for (auto &imagesCallback : imagesCallbacks_) {
-        imagesCallback(t, images, std::map<size_t, cv::Mat>());
+        imagesCallback(t, images, std::map<size_t, cv::Mat>(), std::map<size_t, cv::Mat>());
       }
       ++counter_;
     }

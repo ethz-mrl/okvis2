@@ -244,6 +244,11 @@ void ViParametersReader::readConfigFile(const std::string& filename) {
              viParameters_.frontend.keyframe_overlap);
   parseEntry(file["frontend_parameters"], "use_cnn",
              viParameters_.frontend.use_cnn);
+  viParameters_.frontend.use_ego_masks = false;
+  if (!file["frontend_parameters"]["use_ego_masks"].empty()) {
+    parseEntry(file["frontend_parameters"], "use_ego_masks",
+               viParameters_.frontend.use_ego_masks);
+  }
   parseEntry(file["frontend_parameters"], "parallelise_detection",
              viParameters_.frontend.parallelise_detection);
   parseEntry(file["frontend_parameters"], "num_matching_threads",

@@ -43,6 +43,8 @@
 
 #pragma once
 
+#include <cmath>
+
 #include <okvis/Frame.hpp>
 
 
@@ -75,6 +77,11 @@ void Frame::setImage(const cv::Mat & image)
 void Frame::setDepthImage(const cv::Mat & depthImage)
 {
   depthImage_ = depthImage;
+}
+
+void Frame::setMask(const cv::Mat & mask)
+{
+  mask_ = mask;
 }
 
 // set the geometry
@@ -111,6 +118,37 @@ const cv::Mat & Frame::image() const
 const cv::Mat & Frame::depthImage() const
 {
   return depthImage_;
+}
+
+const cv::Mat & Frame::mask() const
+{
+  return mask_;
+}
+
+inline int Frame::removeMaskedKeypoints()
+{
+  if (mask_.empty() || keypoints_.empty()) {
+    return int(keypoints_.size());
+  }
+  OKVIS_ASSERT_TRUE(Exception, mask_.type() == CV_8UC1,
+                    "ego-body mask must be an 8-bit single-channel image")
+  OKVIS_ASSERT_TRUE(Exception, mask_.size() == image_.size(),
+                    "ego-body mask size does not match the camera image")
+  std::vector<cv::KeyPoint> kept;
+  kept.reserve(keypoints_.size());
+  for (const auto & keypoint : keypoints_) {
+    const int u = int(std::lround(keypoint.pt.x));
+    const int v = int(std::lround(keypoint.pt.y));
+    if (u < 0 || v < 0 || u >= mask_.cols || v >= mask_.rows) {
+      continue;
+    }
+    if (mask_.at<uchar>(v, u) != 0) {
+      continue;
+    }
+    kept.push_back(keypoint);
+  }
+  keypoints_.swap(kept);
+  return int(keypoints_.size());
 }
 
 // get the base class geometry (will be slow to use)

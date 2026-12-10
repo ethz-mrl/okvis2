@@ -59,6 +59,7 @@ public:
   typedef std::function<
         bool(const okvis::Time &,
              const std::map<size_t, cv::Mat> &,
+             const std::map<size_t, cv::Mat> &,
              const std::map<size_t, cv::Mat> &)> ImageCallback;
 
   /// \brief Callback for receiving IMU measurements.

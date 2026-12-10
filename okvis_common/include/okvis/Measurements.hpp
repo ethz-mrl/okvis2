@@ -146,6 +146,7 @@ typedef std::deque<ImuMeasurement, Eigen::aligned_allocator<ImuMeasurement> > Im
 struct CameraData {
   cv::Mat image;  ///< Image.
   cv::Mat depthImage;  ///< Image.
+  cv::Mat mask;  ///< Optional 8-bit ego-body mask, same size as image.
   std::vector<cv::KeyPoint> keypoints; ///< Keypoints if available.
   bool deliversKeypoints; ///< Are the keypoints delivered too?
 };

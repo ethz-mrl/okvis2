@@ -130,6 +130,7 @@ struct FrontendParameters {
   int max_num_keypoints; ///< Restrict to a maximum of this many keypoints per img (strongest ones).
   double keyframe_overlap; ///< Minimum field-of-view overlap.
   bool use_cnn; ///< Use the CNN (if available) to filter out dynamic content / sky.
+  bool use_ego_masks = false; ///< Drop keypoints that fall on EuRoC mask0/mask1 PNGs.
   bool parallelise_detection; ///< Run parallel detect & describe.
   int num_matching_threads; ///< Parallelise matching with this number of threads.
 };

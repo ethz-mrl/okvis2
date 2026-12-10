@@ -139,7 +139,8 @@ ThreadedSlam::~ThreadedSlam()
 // Add a new image.
 bool ThreadedSlam::addImages(const okvis::Time & stamp,
                              const std::map<size_t, cv::Mat> & images,
-                             const std::map<size_t, cv::Mat> & depthImages)
+                             const std::map<size_t, cv::Mat> & depthImages,
+                             const std::map<size_t, cv::Mat> & masks)
 {
   // remove image delay:
   // timestamp_camera_correct = timestamp_camera - image_delay
@@ -172,6 +173,12 @@ bool ThreadedSlam::addImages(const okvis::Time & stamp,
       frames.at(depthImage.first).timeStamp = stampCorrected;
       frames.at(depthImage.first).sensorId = depthImage.first;
       frames.at(depthImage.first).measurement.deliversKeypoints = false;
+    }
+  }
+
+  for(const auto & mask : masks) {
+    if(mask.first < frames.size()) {
+      frames.at(mask.first).measurement.mask = mask.second;
     }
   }
 
@@ -264,6 +271,9 @@ bool ThreadedSlam::getNextFrame(MultiFramePtr &multiFrame) {
     }
     multiFrame->setImage(im, filtered);
     multiFrame->setDepthImage(im, frames.at(im).measurement.depthImage);
+    if (parameters_.frontend.use_ego_masks) {
+      multiFrame->setMask(im, frames.at(im).measurement.mask);
+    }
   }
   return success;
 }

@@ -326,6 +326,8 @@ class ViInterface
   virtual bool addImages(const okvis::Time & stamp,
                          const std::map<size_t, cv::Mat> & images,
                          const std::map<size_t, cv::Mat> & depthImages
+                         = std::map<size_t, cv::Mat>(),
+                         const std::map<size_t, cv::Mat> & masks
                          = std::map<size_t, cv::Mat>()) = 0;
 
   /**

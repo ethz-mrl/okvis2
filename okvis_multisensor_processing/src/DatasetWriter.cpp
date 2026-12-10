@@ -108,7 +108,8 @@ DatasetWriter::~DatasetWriter() {
 
 bool DatasetWriter::addImages(const Time &stamp,
                               const std::map<size_t, cv::Mat> & images,
-                              const std::map<size_t, cv::Mat> & depthImages) {
+                              const std::map<size_t, cv::Mat> & depthImages,
+                              const std::map<size_t, cv::Mat> & /*masks*/) {
 
   // assemble frame
   const size_t numCameras = parameters_.nCameraSystem.numCameras();

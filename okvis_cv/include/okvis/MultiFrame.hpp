@@ -124,6 +124,9 @@ class MultiFrame
   /// @param[in] depthImage The depth image.
   inline void setDepthImage(size_t cameraIdx, const cv::Mat & depthImage);
 
+  /// \brief Set an optional binary ego-body mask for this camera.
+  inline void setMask(size_t cameraIdx, const cv::Mat & mask);
+
   /// \brief Set the geometry
   /// @param[in] cameraIdx The camera index.
   /// @param[in] cameraGeometry The camera geometry.
@@ -159,6 +162,9 @@ class MultiFrame
   /// \return The image.
   inline const cv::Mat & depthImage(size_t cameraIdx) const;
 
+  /// \brief Obtain the ego-body mask (empty if unused).
+  inline const cv::Mat & mask(size_t cameraIdx) const;
+
   /// \brief get the base class geometry (will be slow to use)
   /// @param[in] cameraIdx The camera index.
   /// \return The camera geometry.
@@ -176,6 +182,9 @@ class MultiFrame
   ///        That's a negligibly small overhead for many detections.
   /// \return The number of detected points.
   inline int detect(size_t cameraIdx);
+
+  /// \brief Drop keypoints that fall on the ego-body mask. No-op if the mask is empty.
+  inline int removeMaskedKeypoints(size_t cameraIdx);
 
   /// \brief Describe keypoints. This uses virtual function calls.
   ///        That's a negligibly small overhead for many detections.
