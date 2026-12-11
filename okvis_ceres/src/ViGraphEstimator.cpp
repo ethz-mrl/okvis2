@@ -906,6 +906,8 @@ void ViGraphEstimator::clear()
       ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
   problemOptions.cost_function_ownership =
       ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  // As in the ViGraph constructor; without it every parameter block removal scans all residuals.
+  problemOptions.enable_fast_removal = true;
   problem_.reset(new ::ceres::Problem(problemOptions));
 
   coObservationCounts_.clear(); // Covisibilities cached.
