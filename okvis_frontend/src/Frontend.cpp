@@ -1218,8 +1218,10 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
   }
 
   // get all landmarks
+  TimerSwitchable getLandmarksTimer("2.01.1 match to map: get landmarks");
   MapPoints pointMap;
   estimator.getLandmarks(pointMap);
+  getLandmarksTimer.stop();
 
   // these may be needed for loop-closure map fusion
   std::vector<LandmarkId> oldIds, newIds;
@@ -1262,6 +1264,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
         + multiFrame->geometryAs<CAMERA_GEOMETRY>(im)->focalLengthV();
 
     // go through all landmarks
+    TimerSwitchable prepareTimer("2.01.2 match to map: prepare landmarks");
     const size_t numDescriptorsToKeep = 3; // use only best 3
     descriptorPool[im] = cv::Mat(
         int(numDescriptorsToKeep)*pointMap.size(), 48, CV_8UC1);
@@ -1408,8 +1411,10 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       landmarksToMatch[landmarkId] = landmarkToMatch;
     }
     landmarksToMatchVec[im] = landmarksToMatch;
+    prepareTimer.stop();
 
     // multithreaded matching
+    TimerSwitchable matchThreadsTimer("2.01.3 match to map: match");
     const size_t num_matching_threads = size_t(params.frontend.num_matching_threads);
 
     std::vector<double> distances(numKeypoints,briskMatchingThreshold_);
@@ -1434,8 +1439,10 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       delete threads[t];
       reprErr += reprErrors[t];
     }
+    matchThreadsTimer.stop();
 
     // now insert observations
+    TimerSwitchable insertTimer("2.01.4 match to map: insert observations");
     for(size_t k = 0; k < numKeypoints; ++k) {
       uint64_t previousId = multiFrame->landmarkId(im,k);
       if(lmIds[k].isInitialised()) {
@@ -1457,6 +1464,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
         ctr++;
       }
     }
+    insertTimer.stop();
 
     //cv::imshow("dbg" + std::to_string(im), dbg);
     //cv::imwrite("dbg" + std::to_string(im)+".jpg", dbg);
@@ -1491,6 +1499,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
   }
 
   // do optimisation
+  TimerSwitchable poseOnlyTimer("2.01.5 match to map: pose-only optimisation");
   std::vector<StateId> updatedStatesRealtime;
   if(!loopClosureLandmarksToUseExclusively && ctr > 3) {
     estimator.optimiseRealtimeGraph(
@@ -1504,11 +1513,13 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       false, true, isInitialized_);
     T_WS1 = estimator.pose(StateId(currentFrameId));
   }
+  poseOnlyTimer.stop();
   if (ctr <= 3 && isInitialized_) {
     secondRansac = true;
   }
 
   // now the non-initialised ones
+  TimerSwitchable uninitialisedTimer("2.01.6 match to map: uninitialised landmarks");
   for (size_t im = 0; im < params.nCameraSystem.numCameras(); ++im) {
     // the current frame to match
     const MultiFramePtr multiFrame = estimator.multiFrame(StateId(currentFrameId));
@@ -1618,6 +1629,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       }
     }
   }
+  uninitialisedTimer.stop();
   //OKVIS_ASSERT_TRUE(Exception, estimator.areLandmarksInFrontOfCameras(), "after non-initialised match to map")
 
   // merge landmarks, if loop-closure matching
