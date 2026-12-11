@@ -97,6 +97,7 @@ if(BUILD_TESTS)
   set(TEST_NAME okvis_frontend_test)
   add_executable(${TEST_NAME}
     test/TestDBoWFilter.cpp
+    test/TestHammingMatching.cpp
     test/runTests.cpp
   )
   target_include_directories(${TEST_NAME}
@@ -105,6 +106,7 @@ if(BUILD_TESTS)
       ${DBoW2_INCLUDE_DIRS}
   )
   target_link_libraries(${TEST_NAME}
+    brisk::brisk
     ${DBoW2_LIBRARIES}
     gtest
   )

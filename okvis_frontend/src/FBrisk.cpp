@@ -15,6 +15,7 @@
 #include <DBoW2/FBrisk.hpp>
 
 #include <brisk/brisk.h>
+#include <okvis/HammingMatching.hpp>
 
 using namespace std;
 
@@ -63,7 +64,8 @@ void FBrisk::meanValue(const std::vector<FBrisk::pDescriptor> &descriptors,
 
 double FBrisk::distance(const FBrisk::TDescriptor &a, const FBrisk::TDescriptor &b)
 {
-  return double(brisk::Hamming::PopcntofXORed(&a.front(),&b.front(),L/16));
+  static_assert(L == 48, "hammingDistance48 assumes 48-byte descriptors");
+  return double(okvis::hammingDistance48(&a.front(), &b.front()));
 }
 
 // --------------------------------------------------------------------------

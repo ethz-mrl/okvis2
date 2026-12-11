@@ -57,6 +57,7 @@
 #pragma GCC diagnostic pop
 #include <DBoW2/FBrisk.hpp>
 #include <okvis/DBoWFilter.hpp>
+#include <okvis/HammingMatching.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -341,13 +342,7 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
       uint32_t distMin = briskMatchingThreshold_;
       size_t kMin = 0;
       for (const unsigned char* oldDescripor : descriptors.at(iter->first)) {
-        for (size_t k = 0; k < K; ++k) {
-          const uint32_t dist = brisk::Hamming::PopcntofXORed(ddata + 48 * k, oldDescripor, 3);
-          if (dist < distMin) {
-            distMin = dist;
-            kMin = k;
-          }
-        }
+        findClosestDescriptor48(oldDescripor, ddata, K, distMin, kMin);
       }
       // now get best match
       if (distMin < briskMatchingThreshold_) {
@@ -1719,9 +1714,9 @@ void Frontend::matchToMapByThread(
 
       const uchar* descriptorK = ddata + k*48;
       for(int d = 0; d<it->second.descriptors.rows; ++d) {
-        const double dist = brisk::Hamming::PopcntofXORed(
+        const double dist = hammingDistance48(
             descriptorK,
-            it->second.descriptors.data + d*48, 3);
+            it->second.descriptors.data + d*48);
         if(dist < distances[k]) {
           distances[k] = dist;
           lmIds[k] = it->first;
@@ -1803,8 +1798,8 @@ void Frontend::matchToMapByThreadUnitialised(
       const Eigen::Vector3d e1_W=e_Ws.col(k);
       const uchar* descriptorK = ddata + k*48;
       for(int d = 0; d<it->second.descriptors.rows; ++d) {
-        const double dist = brisk::Hamming::PopcntofXORed(
-            descriptorK, it->second.descriptors.data + d*48, 3);
+        const double dist = hammingDistance48(
+            descriptorK, it->second.descriptors.data + d*48);
 
         if(dist < distances[k]) {
 
@@ -1987,8 +1982,8 @@ int Frontend::matchMotionStereo(Estimator& estimator, const ViParameters &params
 
             for(size_t kk = 0; kk < k1s.size(); ++kk) {
               const size_t k1 = k1s[kk];
-              const uint32_t dist = brisk::Hamming::PopcntofXORed(
-                  d0, desc1.data+kk*48, 3);
+              const uint32_t dist = hammingDistance48(
+                  d0, desc1.data+kk*48);
               if(dist < distances) {
                 // it's a match!
 
@@ -2163,9 +2158,9 @@ void Frontend::matchStereo(Estimator &estimator, std::shared_ptr<okvis::MultiFra
           size_t k1_match = 0;
 
           for(size_t k1 = 0; k1 < k1Size; ++k1) {
-            const auto dist = brisk::Hamming::PopcntofXORed(
+            const auto dist = hammingDistance48(
                 multiFrame->keypointDescriptor(im0, k0),
-                  multiFrame->keypointDescriptor(im1, k1), 3);
+                  multiFrame->keypointDescriptor(im1, k1));
             if(dist < distances) {
               // it's a match!
               double size0, size1;
