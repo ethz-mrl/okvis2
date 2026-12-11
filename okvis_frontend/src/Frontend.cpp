@@ -79,6 +79,35 @@
 
 #include <okvis/Frontend.hpp>
 
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+
+namespace {
+// Per-candidate loop-closure log, written only when OKVIS_LC_STATS names a CSV file.
+FILE* loopClosureStatsFile() {
+  static FILE* file = [] {
+    const char* path = std::getenv("OKVIS_LC_STATS");
+    FILE* f = path ? std::fopen(path, "w") : nullptr;
+    if (f) {
+      std::fprintf(f, "frame_id,frame_ns,old_id,old_ns,rank,p,attempts,cap,outcome\n");
+    }
+    return f;
+  }();
+  return file;
+}
+
+void logLoopClosureCandidate(uint64_t frameId, uint64_t frameNs, uint64_t oldId, uint64_t oldNs,
+                             size_t rank, double p, size_t attempts, size_t cap,
+                             const char* outcome) {
+  if (FILE* f = loopClosureStatsFile()) {
+    std::fprintf(f, "%lu,%lu,%lu,%lu,%zu,%.6f,%zu,%zu,%s\n", frameId, frameNs, oldId, oldNs, rank,
+                 p, attempts, cap, outcome);
+  }
+}
+} // namespace
+
 // okvis ceres
 #include <okvis/ceres/PoseParameterBlock.hpp>
 #include <okvis/ceres/HomogeneousPointParameterBlock.hpp>
@@ -808,103 +837,147 @@ bool Frontend::dataAssociationAndInitialization(
     matchDBoWTimer.stop();
     TimerSwitchable attemptLoopClosureTimer("2.07 attempt loop closure", true);
 
-    // nonmax suppression
-    size_t attempts = 0;
-    for(const auto & id : stateIds) {
-
-      // start with oldest keyframe match
-      const double p = id.second;
-
-      // get old multiframe
-      if(attempts > std::max(size_t(10),dBow_->poseIds.size()/20)) break;
-      if(p > params.estimator.p_dbow) {
-
-        const std::shared_ptr<const MultiFrame> oldFrame = estimator.multiFrame(id.first);
-        /// \todo move to separate thread
-
-        // check if already existing loop closure or matching against current frame
-        if(!estimator.isPoseGraphFrame(id.first)) {
-          continue;
-        }
-        if(estimator.isLoopClosureFrame(id.first)) {
-          continue;
-        }
-        if(estimator.isRecentLoopClosureFrame(id.first)) {
-          continue;
-        }
-        if(!estimator.isPlaceRecognitionFrame(id.first)) {
-          continue;
-        }
-
-        // verify with RANSAC and refine
-        kinematics::Transformation T_Sold_Snew;
-        Eigen::Matrix<double, 6, 6> H;
-        if (!verifyRecognisedPlace(estimator, params, framesInOut, oldFrame, T_Sold_Snew, H, 10)) {
-          attempts++;
-          continue;
-        }
-        attempts++;
-
-        // enforce relative transformation
-        attemptLoopClosureTimer.start();
-        bool skipFullGraphOptimisation = false;
-        const uint64_t frameId = framesInOut->id();
-        bool loopClosureAttemptSuccessful =
-            estimator.attemptLoopClosure(
-              StateId(oldFrame->id()), StateId(frameId), T_Sold_Snew, H,
-              skipFullGraphOptimisation,
-              params.estimator.drift_percentage_heuristic);
-        if(!loopClosureAttemptSuccessful) {
-          attemptLoopClosureTimer.stop();
-          continue;
-        }
-        attemptLoopClosureTimer.stop();
-
-        // bring back old landmarks
-        TimerSwitchable addLoopClosureTimer("2.08 add loop closure");
-        std::set<LandmarkId> loopClosureLandmarks;
-        estimator.addLoopClosureFrame(StateId(oldFrame->id()), loopClosureLandmarks,
-                                      skipFullGraphOptimisation);
-        addLoopClosureTimer.stop();
-
-        // properly match against all loopClosure frame points
-        TimerSwitchable matchLoopClosureTimer("2.09 match loop closure");
-        int loopClosureMatches = 0;
-
-        switch (distortionType) {
-          case okvis::cameras::NCameraSystem::RadialTangential: {
-            loopClosureMatches =
-                matchToMap<cameras::PinholeCamera<cameras::RadialTangentialDistortion>>(
-                    estimator, params, framesInOut->id(), &loopClosureLandmarks);
-            break;
-          }
-          case okvis::cameras::NCameraSystem::Equidistant: {
-            loopClosureMatches = matchToMap<cameras::PinholeCamera<cameras::EquidistantDistortion>>(
-                estimator, params, framesInOut->id(), &loopClosureLandmarks);
-            break;
-          }
-          case okvis::cameras::NCameraSystem::RadialTangential8: {
-            loopClosureMatches =
-                matchToMap<cameras::PinholeCamera<cameras::RadialTangentialDistortion8>>(
-                    estimator, params, framesInOut->id(), &loopClosureLandmarks);
-            break;
-          }
-          default:
-            OKVIS_THROW(Exception, "Unsupported distortion type.")
-            break;
-        }
-
-        LOG(INFO) << "LOOP CLOSURE: current frame " << framesInOut->id()
-                  << ", matching to keyframe " << oldFrame->id() << ", "
-                  << loopClosureMatches << " matches, p=" << p << ".";
-
-        matchLoopClosureTimer.stop();
-
-        // re-decide keyframe:
-        *asKeyframe = doWeNeedANewKeyframe(estimator, framesInOut);
-
-        break; // only consider oldest keyframe match.
+    // Candidates in the order the sequential loop reaches them, oldest keyframe match first.
+    // A declined loop-closure attempt leaves the estimator untouched and an accepted one ends
+    // the loop, so all verifications can run up front, in parallel, with identical results.
+    struct Candidate {
+      EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+      size_t rank;
+      double p;
+      std::shared_ptr<const MultiFrame> oldFrame;
+      kinematics::Transformation T_Sold_Snew;
+      Eigen::Matrix<double, 6, 6> H;
+      bool verified;
+    };
+    const size_t attemptCap = std::max(size_t(10),dBow_->poseIds.size()/20);
+    AlignedVector<Candidate> candidates;
+    for(size_t rank = 0; rank < stateIds.size(); ++rank) {
+      if(candidates.size() > attemptCap) break;
+      const StateId oldId = stateIds[rank].first;
+      const double p = stateIds[rank].second;
+      if(!(p > params.estimator.p_dbow)) {
+        continue;
       }
+      // check if already existing loop closure or matching against current frame
+      if(!estimator.isPoseGraphFrame(oldId) || estimator.isLoopClosureFrame(oldId)
+         || estimator.isRecentLoopClosureFrame(oldId) || !estimator.isPlaceRecognitionFrame(oldId)) {
+        continue;
+      }
+      candidates.push_back(Candidate{rank, p, estimator.multiFrame(oldId),
+                                     kinematics::Transformation(),
+                                     Eigen::Matrix<double, 6, 6>::Zero(), false});
+    }
+
+    // verify with RANSAC and refine
+    std::atomic<size_t> nextCandidate(0);
+    std::exception_ptr verificationError;
+    std::mutex verificationErrorMutex;
+    const auto verifyCandidates = [&]() {
+      try {
+        for(size_t i = nextCandidate++; i < candidates.size(); i = nextCandidate++) {
+          Candidate& candidate = candidates[i];
+          candidate.verified = verifyRecognisedPlace(estimator, params, framesInOut,
+                                                     candidate.oldFrame, candidate.T_Sold_Snew,
+                                                     candidate.H, 10);
+        }
+      } catch(...) {
+        std::lock_guard<std::mutex> lock(verificationErrorMutex);
+        if(!verificationError) {
+          verificationError = std::current_exception();
+        }
+      }
+    };
+    const size_t numVerificationThreads = std::min(
+        candidates.size(), size_t(std::max(1, params.frontend.num_matching_threads)));
+    std::vector<std::thread> verificationThreads;
+    for(size_t t = 1; t < numVerificationThreads; ++t) {
+      verificationThreads.emplace_back(verifyCandidates);
+    }
+    verifyCandidates();
+    for(auto& thread : verificationThreads) {
+      thread.join();
+    }
+    if(verificationError) {
+      std::rethrow_exception(verificationError);
+    }
+
+    for(size_t attemptIndex = 0; attemptIndex < candidates.size(); ++attemptIndex) {
+      const Candidate& candidate = candidates[attemptIndex];
+      const std::shared_ptr<const MultiFrame>& oldFrame = candidate.oldFrame;
+      const double p = candidate.p;
+      const auto logCandidate = [&](const char* outcome) {
+        logLoopClosureCandidate(framesInOut->id(), framesInOut->timestamp().toNSec(),
+                                oldFrame->id(), oldFrame->timestamp().toNSec(), candidate.rank,
+                                p, attemptIndex, attemptCap, outcome);
+      };
+      if(!candidate.verified) {
+        logCandidate("unverified");
+        continue;
+      }
+      kinematics::Transformation T_Sold_Snew = candidate.T_Sold_Snew;
+      const Eigen::Matrix<double, 6, 6> H = candidate.H;
+
+      // enforce relative transformation
+      attemptLoopClosureTimer.start();
+      bool skipFullGraphOptimisation = false;
+      const uint64_t frameId = framesInOut->id();
+      bool loopClosureAttemptSuccessful =
+          estimator.attemptLoopClosure(
+            StateId(oldFrame->id()), StateId(frameId), T_Sold_Snew, H,
+            skipFullGraphOptimisation,
+            params.estimator.drift_percentage_heuristic);
+      if(!loopClosureAttemptSuccessful) {
+        logCandidate("declined");
+        attemptLoopClosureTimer.stop();
+        continue;
+      }
+      logCandidate("accepted");
+      attemptLoopClosureTimer.stop();
+
+      // bring back old landmarks
+      TimerSwitchable addLoopClosureTimer("2.08 add loop closure");
+      std::set<LandmarkId> loopClosureLandmarks;
+      estimator.addLoopClosureFrame(StateId(oldFrame->id()), loopClosureLandmarks,
+                                    skipFullGraphOptimisation);
+      addLoopClosureTimer.stop();
+
+      // properly match against all loopClosure frame points
+      TimerSwitchable matchLoopClosureTimer("2.09 match loop closure");
+      int loopClosureMatches = 0;
+
+      switch (distortionType) {
+        case okvis::cameras::NCameraSystem::RadialTangential: {
+          loopClosureMatches =
+              matchToMap<cameras::PinholeCamera<cameras::RadialTangentialDistortion>>(
+                  estimator, params, framesInOut->id(), &loopClosureLandmarks);
+          break;
+        }
+        case okvis::cameras::NCameraSystem::Equidistant: {
+          loopClosureMatches = matchToMap<cameras::PinholeCamera<cameras::EquidistantDistortion>>(
+              estimator, params, framesInOut->id(), &loopClosureLandmarks);
+          break;
+        }
+        case okvis::cameras::NCameraSystem::RadialTangential8: {
+          loopClosureMatches =
+              matchToMap<cameras::PinholeCamera<cameras::RadialTangentialDistortion8>>(
+                  estimator, params, framesInOut->id(), &loopClosureLandmarks);
+          break;
+        }
+        default:
+          OKVIS_THROW(Exception, "Unsupported distortion type.")
+          break;
+      }
+
+      LOG(INFO) << "LOOP CLOSURE: current frame " << framesInOut->id()
+                << ", matching to keyframe " << oldFrame->id() << ", "
+                << loopClosureMatches << " matches, p=" << p << ".";
+
+      matchLoopClosureTimer.stop();
+
+      // re-decide keyframe:
+      *asKeyframe = doWeNeedANewKeyframe(estimator, framesInOut);
+
+      break; // only consider oldest keyframe match.
     }
 
     // if keyframe, we add to relocalisation database
