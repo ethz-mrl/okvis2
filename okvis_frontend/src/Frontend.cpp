@@ -1254,7 +1254,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
     const double maxV = multiFrame->geometryAs<CAMERA_GEOMETRY>(im)->imageHeight() + reprThreshold;
 
     // prepare landmarks as visible in this frame
-    AlignedMap<LandmarkId, LandmarkToMatch> landmarksToMatch;
+    AlignedMap<LandmarkId, LandmarkToMatch>& landmarksToMatch = landmarksToMatchVec[im];
     const kinematics::Transformation T_SC = *multiFrame->T_SC(im);
     const kinematics::Transformation T_WC1 = T_WS1 * T_SC;
     const kinematics::Transformation T_CW1 = T_WC1.inverse();
@@ -1265,6 +1265,8 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
 
     // go through all landmarks
     TimerSwitchable prepareTimer("2.01.2 match to map: prepare landmarks");
+    const double cos3dThreshold = cos(10.0/focalLength);
+    const double cosMaxViewpointChange = cos(0.6);
     const size_t numDescriptorsToKeep = 3; // use only best 3
     descriptorPool[im] = cv::Mat(
         int(numDescriptorsToKeep)*pointMap.size(), 48, CV_8UC1);
@@ -1336,14 +1338,14 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
         if(!landmarkToMatch.is3d) {
           const Eigen::Vector3d r_close_W = r_W-(0.2/focalLength/quality*r_W_old);
           const double cosA = r_W.normalized().dot(r_close_W.normalized());
-          if(cosA > cos(10.0/focalLength)) {
+          if(cosA > cos3dThreshold) {
             landmarkToMatch.is3d = true;
           }
         }
 
         // over 35 degree viewpoint change
         const double cosViewpointChnage = e_W.dot(r_W_old.normalized());
-        if(cosViewpointChnage < cos(0.6)
+        if(cosViewpointChnage < cosMaxViewpointChange
             && !loopClosureLandmarksToUseExclusively) {
           continue;
         }
@@ -1408,9 +1410,8 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       }
 
       // insert
-      landmarksToMatch[landmarkId] = landmarkToMatch;
+      landmarksToMatch.emplace(landmarkId, std::move(landmarkToMatch));
     }
-    landmarksToMatchVec[im] = landmarksToMatch;
     prepareTimer.stop();
 
     // multithreaded matching

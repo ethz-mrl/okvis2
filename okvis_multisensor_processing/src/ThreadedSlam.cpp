@@ -746,13 +746,7 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
 
     // landmarks:
     publicationData.landmarksPublish.reset(new MapPointVector());
-    MapPoints landmarks;
-    estimator_.getLandmarks(landmarks);
-    publicationData.landmarksPublish->reserve(landmarks.size());
-    for(const auto & lm : landmarks) {
-      publicationData.landmarksPublish->push_back(
-            MapPoint(lm.first.value(), lm.second.point, lm.second.quality));
-    }
+    estimator_.getLandmarkPoints(*publicationData.landmarksPublish);
     
     // now publish in separate thread. queue size 3 to ensure nothing ever lost.
     const bool overrun = parameters_.estimator.deterministic
@@ -1040,13 +1034,7 @@ void ThreadedSlam::stopThreading() {
 
         // landmarks:
         publicationData.landmarksPublish.reset(new MapPointVector());
-        MapPoints landmarks;
-        estimator_.getLandmarks(landmarks);
-        publicationData.landmarksPublish->reserve(landmarks.size());
-        for (const auto &lm : landmarks) {
-          publicationData.landmarksPublish->push_back(
-            MapPoint(lm.first.value(), lm.second.point, lm.second.quality));
-        }
+        estimator_.getLandmarkPoints(*publicationData.landmarksPublish);
 
         // and publish
         optimisedGraphCallback_(publicationData.state,
@@ -1186,13 +1174,7 @@ void ThreadedSlam::doFinalBa()
 
     // landmarks:
     publicationData.landmarksPublish.reset(new MapPointVector());
-    MapPoints landmarks;
-    estimator_.getLandmarks(landmarks);
-    publicationData.landmarksPublish->reserve(landmarks.size());
-    for(const auto & lm : landmarks) {
-      publicationData.landmarksPublish->push_back(
-            MapPoint(lm.first.value(), lm.second.point, lm.second.quality));
-    }
+    estimator_.getLandmarkPoints(*publicationData.landmarksPublish);
 
     // and publish
     optimisedGraphCallback_(publicationData.state, publicationData.trackingState,

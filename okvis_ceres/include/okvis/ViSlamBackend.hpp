@@ -289,6 +289,13 @@ class ViSlamBackend //: public VioBackendInterface
   size_t getLandmarks(MapPoints &landmarks) const;
 
   /**
+   * @brief Append id, position and quality of all landmarks, in ascending id order.
+   * @param[out] landmarks The landmarks.
+   * @return Size of landmarks.
+   */
+  size_t getLandmarkPoints(MapPointVector &landmarks) const;
+
+  /**
    * @brief Get a multiframe.
    * @param stateId ID of desired multiframe.
    * @return Shared pointer to multiframe.

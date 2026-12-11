@@ -641,13 +641,23 @@ size_t ViGraph::getLandmarks(MapPoints &landmarks) const
 {
   for(auto& landmark : landmarks_) {
     std::set<KeypointIdentifier> observations;
-    for(auto observation : landmark.second.observations) {
-      observations.insert(observation.first);
+    for(const auto& observation : landmark.second.observations) {
+      observations.emplace_hint(observations.end(), observation.first);
     }
-    landmarks[landmark.first] = MapPoint2{
-        landmark.first, landmark.second.hPoint->estimate(), observations,
+    landmarks.insert_or_assign(landmarks.end(), landmark.first, MapPoint2{
+        landmark.first, landmark.second.hPoint->estimate(), std::move(observations),
         landmark.second.hPoint->initialized(), landmark.second.quality,
-        landmark.second.classification};
+        landmark.second.classification});
+  }
+  return landmarks.size();
+}
+
+size_t ViGraph::getLandmarkPoints(MapPointVector &landmarks) const
+{
+  landmarks.reserve(landmarks.size() + landmarks_.size());
+  for(const auto& landmark : landmarks_) {
+    landmarks.emplace_back(landmark.first.value(), landmark.second.hPoint->estimate(),
+                           landmark.second.quality);
   }
   return landmarks.size();
 }

@@ -156,6 +156,11 @@ size_t ViSlamBackend::getLandmarks(MapPoints & landmarks) const
   return realtimeGraph_.getLandmarks(landmarks);
 }
 
+size_t ViSlamBackend::getLandmarkPoints(MapPointVector & landmarks) const
+{
+  return realtimeGraph_.getLandmarkPoints(landmarks);
+}
+
 double ViSlamBackend::trackingQuality(StateId id) const
 {
   const MultiFramePtr frame = multiFrame(id);

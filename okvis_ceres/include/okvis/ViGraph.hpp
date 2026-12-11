@@ -214,6 +214,12 @@ class ViGraph
    */
   size_t getLandmarks(MapPoints & landmarks) const;
   /**
+   * @brief Append id, position and quality of all landmarks, in ascending id order.
+   * @param[out] landmarks The landmarks.
+   * @return Size of landmarks.
+   */
+  size_t getLandmarkPoints(MapPointVector & landmarks) const;
+  /**
   * @brief Does the landmark exist?
   * @param landmarkId The ID of the landmark.
   * @return Whether the landmark exists.
