@@ -618,11 +618,11 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
 
 // filtered DBoW query result
 int Frontend::getFilteredDBoWResult(const std::unique_ptr<DBoW> &dBow,
-                                    const std::vector<std::vector<uchar>> &features,
+                                    const DBoW2::BowVector &bowVector,
                                     std::vector<std::pair<StateId, double>> &stateIds) const
 {
   DBoW2::QueryResults dBoWResult;
-  dBow->database.query(features, dBoWResult, -1); // get all matches
+  dBow->database.query(bowVector, dBoWResult, -1); // get all matches
   DBoW2::QueryResults dBoWResultOrig = dBoWResult;
   // sort ascending -- we want to match oldest...
   std::sort(dBoWResult.begin(),
@@ -809,7 +809,9 @@ bool Frontend::dataAssociationAndInitialization(
     for (uint64_t c = 0; c < componentDBows_.size(); ++c) {
       TimerSwitchable matchDBoWTimer0("2.3.0 multi-session and multi-agent place recognition");
       std::vector<std::pair<StateId, double>> stateIds;
-      getFilteredDBoWResult(componentDBows_.at(c), features, stateIds);
+      DBoW2::BowVector bowVector;
+      componentDBows_.at(c)->database.getVocabulary()->transform(features, bowVector);
+      getFilteredDBoWResult(componentDBows_.at(c), bowVector, stateIds);
       matchDBoWTimer0.stop();
 
       int attempts = 0;
@@ -855,7 +857,9 @@ bool Frontend::dataAssociationAndInitialization(
 
     TimerSwitchable matchDBoWTimer("2.03 loop closure query");
     std::vector<std::pair<StateId, double>> stateIds;
-    getFilteredDBoWResult(dBow_, features, stateIds);
+    DBoW2::BowVector bowVector; // also what database.add(features) would compute
+    dBow_->database.getVocabulary()->transform(features, bowVector);
+    getFilteredDBoWResult(dBow_, bowVector, stateIds);
     matchDBoWTimer.stop();
     TimerSwitchable attemptLoopClosureTimer("2.07 attempt loop closure", true);
 
@@ -960,7 +964,7 @@ bool Frontend::dataAssociationAndInitialization(
 
     // if keyframe, we add to relocalisation database
     if(*asKeyframe) {
-      dBow_->database.add(features);
+      dBow_->database.add(bowVector);
       dBow_->poseIds.push_back(framesInOut->id());
     }
   }

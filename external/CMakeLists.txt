@@ -19,6 +19,9 @@ if(NOT USE_SYSTEM_DBOW2)
   # Use a modified CMakeLists.txt for DBoW2 to allow building as a static
   # library and to fix issues when installing it along with okvis.
   copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/DBoW2/CMakeLists.txt ${CMAKE_CURRENT_SOURCE_DIR}/DBoW2/CMakeLists.txt)
+  # Flat-array L1 query and vector inverted-file rows; same results as upstream.
+  copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/DBoW2/include/DBoW2/TemplatedDatabase.h
+                 ${CMAKE_CURRENT_SOURCE_DIR}/DBoW2/include/DBoW2/TemplatedDatabase.h)
   option(BUILD_Demo OFF)
   add_subdirectory(DBoW2)
   set(DBoW2_LIBRARIES DBoW2 PARENT_SCOPE)

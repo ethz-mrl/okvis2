@@ -49,6 +49,10 @@
 #include <okvis/timing/Timer.hpp>
 #include <thread>
 
+namespace DBoW2 {
+class BowVector;
+}
+
 /// \brief okvis Main namespace of this package.
 namespace okvis {
 
@@ -368,12 +372,12 @@ private:
   /**
    * @brief Get filtered DBoW query.
    * @param[in] dBow DBoW database to use.
-   * @param[in] features Features to match against DBoW.
+   * @param[in] bowVector Bag-of-words vector of the features to match against DBoW.
    * @param[out] stateIds Resulting matching (keyframe) pose IDs with corresponding scores.
    * @return Number of matching keyframes.
    */
   int getFilteredDBoWResult(const std::unique_ptr<DBoW> &dBow,
-                            const std::vector<std::vector<uchar>> &features,
+                            const DBoW2::BowVector &bowVector,
                             std::vector<std::pair<StateId, double>> &stateIds) const;
 
   /**
