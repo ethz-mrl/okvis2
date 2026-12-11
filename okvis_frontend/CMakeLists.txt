@@ -92,3 +92,28 @@ install(TARGETS ${LIB_NAME} EXPORT okvisTargets
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 install(DIRECTORY include/okvis DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
+
+if(BUILD_TESTS)
+  set(TEST_NAME okvis_frontend_test)
+  add_executable(${TEST_NAME}
+    test/TestDBoWFilter.cpp
+    test/runTests.cpp
+  )
+  target_include_directories(${TEST_NAME}
+    PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include
+      ${DBoW2_INCLUDE_DIRS}
+  )
+  target_link_libraries(${TEST_NAME}
+    ${DBoW2_LIBRARIES}
+    gtest
+  )
+  target_compile_features(${TEST_NAME} PUBLIC cxx_std_${OKVIS_CXX_STANDARD})
+  target_compile_options(${TEST_NAME}
+    PUBLIC
+      ${OKVIS_PUBLIC_CXX_FLAGS}
+    PRIVATE
+      ${OKVIS_PRIVATE_CXX_FLAGS}
+  )
+  add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
+endif()

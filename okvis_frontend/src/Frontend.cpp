@@ -56,6 +56,7 @@
 #include <DBoW2/DBoW2.h>
 #pragma GCC diagnostic pop
 #include <DBoW2/FBrisk.hpp>
+#include <okvis/DBoWFilter.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -623,63 +624,12 @@ int Frontend::getFilteredDBoWResult(const std::unique_ptr<DBoW> &dBow,
 {
   DBoW2::QueryResults dBoWResult;
   dBow->database.query(bowVector, dBoWResult, -1); // get all matches
-  DBoW2::QueryResults dBoWResultOrig = dBoWResult;
-  // sort ascending -- we want to match oldest...
-  std::sort(dBoWResult.begin(),
-            dBoWResult.end(),
-            [](const DBoW2::Result &lhs, const DBoW2::Result &rhs) { return lhs.Id < rhs.Id; });
 
-  // nonmax suppression
-  std::set<uint64_t> ids;
-  std::set<uint64_t> suppressedIds;
-  const size_t numKeyframes = dBoWResultOrig.size();
-  int nonmaxRadius = 5;
-  for (size_t f = 0; f < numKeyframes; ++f) {
-    const double score = dBoWResultOrig[f].Score;
-    const uint64_t id = dBoWResultOrig[f].Id;
-    if (id >= dBoWResult.size())
-      continue;
-    if (score < 0.4) {
-      break;
-    }
-    // check suppressed:
-    if (suppressedIds.count(f)) {
-      continue;
-    }
-    // check maximum
-    bool isMax = true;
-    for (int a = std::max(0, int(id) - nonmaxRadius);
-         a <= (std::min(int(numKeyframes-1), int(id) + nonmaxRadius));
-         ++a) {
-      if (dBoWResult[a].Score > score) {
-        isMax = false;
-      }
-    }
-    if (!isMax) {
-      continue;
-    }
-
-    // suppress
-    for (int a = std::max(0, int(id) - nonmaxRadius);
-         a <= (std::min(int(numKeyframes-1), int(id) + nonmaxRadius));
-         ++a) {
-      suppressedIds.insert(a);
-    }
-
-    // use
-    ids.insert(id);
-  }
-
-  for (size_t id : ids) {
-
-    // start with oldest keyframe match
-    const double p = dBoWResult.at(id).Score;
-
-    // get old multiframe
-    uint64_t poseId = dBow->poseIds.at(id);
-
-    // output
-    stateIds.push_back(std::make_pair(StateId(poseId),p));
+  // nonmax suppression; oldest keyframe match first
+  std::vector<std::pair<DBoW2::EntryId, double>> selected;
+  filterDBoWResults(dBoWResult, selected);
+  for (const auto &entry : selected) {
+    stateIds.push_back(std::make_pair(StateId(dBow->poseIds.at(entry.first)), entry.second));
   }
 
   return stateIds.size();
