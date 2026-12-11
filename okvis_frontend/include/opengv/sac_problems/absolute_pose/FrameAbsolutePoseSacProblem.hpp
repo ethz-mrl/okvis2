@@ -88,10 +88,11 @@ class FrameAbsolutePoseSacProblem : public AbsolutePoseSacProblem {
    * @brief Constructor.
    * @param[in] adapter Visitor holding bearing vectors, world points, etc.
    * @param[in] algorithm The algorithm we want to use.
+   * @param[in] randomSeed Seed the random number generator from the clock (else a fixed seed).
    * @warning Only okvis::absolute_pose::FrameNoncentralAbsoluteAdapter supported.
    */
-  FrameAbsolutePoseSacProblem(adapter_t & adapter, algorithm_t algorithm)
-      : base_t(adapter, algorithm),
+  FrameAbsolutePoseSacProblem(adapter_t & adapter, algorithm_t algorithm, bool randomSeed = true)
+      : base_t(adapter, algorithm, randomSeed),
         adapterDerived_(
             *static_cast<DERIVED_ADAPTER_T*>(&_adapter)) {
     OKVIS_ASSERT_TRUE(

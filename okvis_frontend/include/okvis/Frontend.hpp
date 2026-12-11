@@ -251,6 +251,11 @@ class Frontend : public ViFrontendInterface {
     keyframeInsertionOverlapThreshold_ = threshold;
   }
 
+  /// @brief Use fixed RANSAC seeds instead of clock-based ones.
+  void setDeterministic(bool deterministic) {
+    deterministic_ = deterministic;
+  }
+
   /// @}
 
   /// \brief Stop all CNN background threads.
@@ -280,6 +285,7 @@ private:
 
   bool isInitialized_;        ///< Is the pose initialised?
   const size_t numCameras_;   ///< Number of cameras in the configuration.
+  bool deterministic_ = false; ///< Fixed RANSAC seeds.
 
   /// @name BRISK detection parameters
   /// @{

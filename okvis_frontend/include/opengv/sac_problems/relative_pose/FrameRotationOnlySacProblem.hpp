@@ -79,10 +79,11 @@ class FrameRotationOnlySacProblem : public RotationOnlySacProblem {
   /**
    * \brief Constructor.
    * \param[in] adapter Visitor holding bearing vector correspondences etc.
+   * \param[in] randomSeed Seed the random number generator from the clock (else a fixed seed).
    * @warning Only okvis::relative_pose::FrameRelativeAdapter supported.
    */
-  FrameRotationOnlySacProblem(adapter_t & adapter)
-      : base_t(adapter),
+  FrameRotationOnlySacProblem(adapter_t & adapter, bool randomSeed = true)
+      : base_t(adapter, randomSeed),
         adapterDerived_(
             *static_cast<opengv::relative_pose::FrameRelativeAdapter*>(&_adapter)) {
     OKVIS_ASSERT_TRUE(

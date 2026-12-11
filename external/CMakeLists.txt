@@ -33,6 +33,11 @@ if(NOT USE_SYSTEM_CERES)
   option(BUILD_TESTING OFF)
   option(BUILD_EXAMPLES OFF)
   option(BUILD_BENCHMARKS OFF)
+  # Deterministic removal order and parameter ordering (see the OKVIS patch comments).
+  copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/ceres-solver/internal/ceres/problem_impl.cc
+                 ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/internal/ceres/problem_impl.cc)
+  copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/ceres-solver/internal/ceres/reorder_program.cc
+                 ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/internal/ceres/reorder_program.cc)
   add_subdirectory(ceres-solver)
 endif()
 

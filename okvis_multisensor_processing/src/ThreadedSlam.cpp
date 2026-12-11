@@ -103,6 +103,7 @@ void ThreadedSlam::init()
   estimator_.setDetectorUniformityRadius(parameters_.frontend.detection_threshold); 
   estimator_.setRealtimeExplicitSchurOrdering(
       parameters_.estimator.realtime_explicit_schur_ordering);
+  frontend_.setDeterministic(parameters_.estimator.deterministic);
 
   // time limit if requested
   if(parameters_.estimator.enforce_realtime) {
@@ -561,6 +562,14 @@ bool ThreadedSlam::processFrame() {
     estimator_.setOptimisationTimeLimit(dt,
           parameters_.estimator.realtime_min_iterations);
   }
+  // Deterministic runs optimise the full graph before the realtime optimisation starts, so its
+  // result is always imported by this frame's optimisePublishMarginalise.
+  if(parameters_.estimator.deterministic && estimator_.needsFullGraphOptimisation()) {
+    estimator_.optimiseFullGraph(parameters_.estimator.full_graph_iterations,
+                                 posegraphOptimisationSummary_,
+                                 parameters_.estimator.full_graph_num_threads, false);
+  }
+
   optimisationThread_ = std::thread(&ThreadedSlam::optimisePublishMarginalise,
                                     this, multiFrame, gyr);
 
@@ -665,7 +674,9 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
     publicationData.updatedStates.reset(new AlignedMap<StateId, State>());
     publicationData.landmarksPublish.reset(new MapPointVector());
     affectedStates_.clear();
-    const bool overrun = publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
+    const bool overrun = parameters_.estimator.deterministic
+        ? !publicationQueue_.PushBlockingIfFull(publicationData, 3)
+        : publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
     if(overrun) {
       LOG(ERROR) << "publication (state only) overrun: dropping";
     }
@@ -744,7 +755,9 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
     }
     
     // now publish in separate thread. queue size 3 to ensure nothing ever lost.
-    const bool overrun = publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
+    const bool overrun = parameters_.estimator.deterministic
+        ? !publicationQueue_.PushBlockingIfFull(publicationData, 3)
+        : publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
     if(overrun) {
       LOG(ERROR) << "publication (full update) overrun: dropping";
     }
@@ -1071,8 +1084,8 @@ void ThreadedSlam::doFinalBa()
   stopThreading();
 
   // now call it
-  const int numThreads = parameters_.estimator.realtime_num_threads
-      +parameters_.estimator.full_graph_num_threads;
+  const int numThreads = parameters_.estimator.deterministic ? 1 :
+      parameters_.estimator.realtime_num_threads + parameters_.estimator.full_graph_num_threads;
   const bool do_extrinsics_final_ba =
       parameters_.camera.online_calibration.do_extrinsics_final_ba;
   const double sigma_r = do_extrinsics_final_ba ?

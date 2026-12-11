@@ -291,6 +291,15 @@ void ViParametersReader::readConfigFile(const std::string& filename) {
     parseEntry(file["estimator_parameters"], "publish_state_only",
                viParameters_.estimator.publish_state_only);
   }
+  if (!file["estimator_parameters"]["deterministic"].empty()) {
+    parseEntry(file["estimator_parameters"], "deterministic",
+               viParameters_.estimator.deterministic);
+  }
+  if (viParameters_.estimator.deterministic) {
+    // Multithreaded Ceres accumulates in thread-completion order.
+    viParameters_.estimator.realtime_num_threads = 1;
+    viParameters_.estimator.full_graph_num_threads = 1;
+  }
 
   // Some options for how and what to output.
   parseEntry(file["output_parameters"], "display_matches",

@@ -155,6 +155,9 @@ struct EstimatorParameters {
   double p_dbow; ///< Match threshold for dBoW -- unfortunately this varies with setups.
   double drift_percentage_heuristic; ///< % allowed drift in loop closures rel. to dist. travelled.
   bool publish_state_only = false; ///< Publish only the newest state per frame (no updated states/landmarks).
+  /// Reproducible runs: fixed RANSAC seeds, single-threaded Ceres, full-graph optimisation run
+  /// synchronously and lossless publishing. Slower; meant for verifying output-preserving changes.
+  bool deterministic = false;
 };
 
 /**
