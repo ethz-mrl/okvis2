@@ -26,7 +26,7 @@ def read_poses(path: Path) -> list[list[float]]:
     rows = []
     for line in path.read_text().splitlines()[1:]:
         if line.strip():
-            rows.append([float(value) for value in line.split(",")])
+            rows.append([float(value) for value in line.split(",") if value.strip()])
     return rows
 
 
