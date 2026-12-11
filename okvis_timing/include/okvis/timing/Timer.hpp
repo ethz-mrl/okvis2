@@ -149,7 +149,7 @@ namespace timing {
     typedef std::unordered_map<std::string,size_t> map_t;
     typedef std::vector<TimerMapValue> list_t;
     
-    std::mutex addNewHandleMutex_;
+    std::mutex addNewHandleMutex_; ///< Guards m_timers and m_tagMap; timers run on several threads.
 
     // Static members
     list_t m_timers;

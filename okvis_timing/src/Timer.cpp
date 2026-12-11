@@ -61,10 +61,10 @@ namespace timing {
   
   // Static functions to query the timers:
   size_t Timing::getHandle(std::string const & tag) {
+    std::lock_guard<std::mutex> l(instance().addNewHandleMutex_);
     // Search for an existing tag.
     map_t::iterator i = instance().m_tagMap.find(tag);
     if (i == instance().m_tagMap.end()) {
-      std::lock_guard<std::mutex> l(instance().addNewHandleMutex_);
       // If it is not there, create a tag.
       size_t handle = instance().m_timers.size();
       instance().m_tagMap[tag] = handle;
@@ -146,6 +146,7 @@ namespace timing {
   
   
   void Timing::addTime(size_t handle, double seconds){
+    std::lock_guard<std::mutex> l(addNewHandleMutex_);
     m_timers[handle].m_acc(seconds);
   }
   
