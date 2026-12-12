@@ -40,6 +40,8 @@
 #define INCLUDE_OKVIS_VISLAMBACKEND_HPP_
 
 #include <atomic>
+#include <mutex>
+#include <unordered_map>
 
 #include <okvis/ViGraphEstimator.hpp>
 
@@ -600,6 +602,23 @@ class ViSlamBackend //: public VioBackendInterface
   double overlapFraction(const MultiFramePtr frameA,
                                 const MultiFramePtr frameB) const;
 
+  /// \brief Keypoints (camera index, keypoint index) that observe a landmark, sorted by landmark ID.
+  typedef std::vector<std::pair<uint64_t, std::pair<size_t, size_t>>> LandmarkKeypoints;
+
+  /// \brief The keypoints of a frame that observe a landmark, sorted by landmark ID.
+  /// \param frame The frame.
+  /// \return The landmark keypoints.
+  static LandmarkKeypoints landmarkKeypoints(const MultiFramePtr frame);
+
+  /// \brief overlapFraction with the landmark keypoints of both frames already collected.
+  /// \param frameA frame A.
+  /// \param keypointsA landmarkKeypoints(frameA).
+  /// \param frameB frame B.
+  /// \param keypointsB landmarkKeypoints(frameB).
+  /// \return The overlap fraction.
+  double overlapFraction(const MultiFramePtr frameA, const LandmarkKeypoints & keypointsA,
+                         const MultiFramePtr frameB, const LandmarkKeypoints & keypointsB) const;
+
   /// \brief Get the set of key frame IDs.
   /// \return The set of key frame IDs.
   const std::set<StateId>& keyFrames() const {return keyFrames_;}
@@ -710,6 +729,15 @@ private:
   StateId lastFreeze_; ///< Store up to where the realtimeGraph_ states were fixed.
 
   double kptradius_ = 0.09; ///< Constant of how large keypoints should appear for overlap comp.
+
+  /// \brief Pixels covered by all keypoints of a frame on the overlap grid (cached per frame).
+  /// \param frame The frame.
+  /// \return The covered pixel count, summed over cameras.
+  int detectionArea(const MultiFramePtr frame) const;
+
+  /// Keypoints never change once a frame is in the estimator, so the area is computed once.
+  mutable std::unordered_map<uint64_t, int> detectionAreas_;
+  mutable std::mutex detectionAreasMutex_; ///< Guards detectionAreas_.
 
   public: /// \todo remove this horrible hack once these are properly being estimated!
   AlignedMap<StateId, AlignedMap<uint64_t, kinematics::Transformation>> T_AiS_; ///< Agent i to World pose (if available).

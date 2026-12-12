@@ -2333,6 +2333,8 @@ StateId ViSlamBackend::mostOverlappedStateId(StateId frame, bool considerLoopClo
   }
   StateId returnId;
   double overlap = 0.0;
+  const MultiFramePtr multiFrame = multiFrames_.at(frame);
+  const LandmarkKeypoints keypoints = landmarkKeypoints(multiFrame);
   for(auto id : allFrames) {
     if(id==frame) {
       continue;
@@ -2340,7 +2342,8 @@ StateId ViSlamBackend::mostOverlappedStateId(StateId frame, bool considerLoopClo
     if(!realtimeGraph_.states_.at(id).isKeyframe) {
       continue;
     }
-    double thisOverlap = overlapFraction(multiFrames_.at(id), multiFrames_.at(frame));
+    const MultiFramePtr other = multiFrames_.at(id);
+    double thisOverlap = overlapFraction(other, landmarkKeypoints(other), multiFrame, keypoints);
     if(thisOverlap >= overlap) {
       returnId = id;
       overlap = thisOverlap;
@@ -2357,6 +2360,8 @@ StateId ViSlamBackend::currentLoopclosureStateId() const
   StateId currentFrame = currentStateId();
   StateId returnId;
   double overlap = 0.0;
+  const MultiFramePtr multiFrame = multiFrames_.at(currentFrame);
+  const LandmarkKeypoints keypoints = landmarkKeypoints(multiFrame);
   for(auto id : loopClosureFrames_) {
     if(id==currentFrame) {
       continue;
@@ -2364,7 +2369,8 @@ StateId ViSlamBackend::currentLoopclosureStateId() const
     if(!realtimeGraph_.states_.at(id).isKeyframe) {
       continue;
     }
-    double thisOverlap = overlapFraction(multiFrames_.at(id), multiFrames_.at(currentFrame));
+    const MultiFramePtr other = multiFrames_.at(id);
+    double thisOverlap = overlapFraction(other, landmarkKeypoints(other), multiFrame, keypoints);
     if(thisOverlap >= overlap) {
       returnId = id;
       overlap = thisOverlap;
@@ -2420,6 +2426,10 @@ void ViSlamBackend::clear()
   fullGraph_.clear();
 
   multiFrames_.clear();
+  {
+    std::lock_guard<std::mutex> lock(detectionAreasMutex_);
+    detectionAreas_.clear();
+  }
 
   auxiliaryStates_.clear(); // Store information about states.
   currentComponentIdx_ = 0; // The index of the current component.
@@ -2446,87 +2456,108 @@ void ViSlamBackend::clear()
 
 double ViSlamBackend::overlapFraction(const MultiFramePtr frameA,
                                       const MultiFramePtr frameB) const {
+  return overlapFraction(frameA, landmarkKeypoints(frameA), frameB, landmarkKeypoints(frameB));
+}
+
+ViSlamBackend::LandmarkKeypoints ViSlamBackend::landmarkKeypoints(const MultiFramePtr frame) {
+  LandmarkKeypoints keypoints;
+  for (size_t im = 0; im < frame->numFrames(); ++im) {
+    const size_t num = frame->numKeypoints(im);
+    for (size_t k = 0; k < num; ++k) {
+      const uint64_t lmId = frame->landmarkId(im, k);
+      if (lmId != 0) {
+        keypoints.push_back({lmId, {im, k}});
+      }
+    }
+  }
+  std::sort(keypoints.begin(), keypoints.end());
+  return keypoints;
+}
+
+int ViSlamBackend::detectionArea(const MultiFramePtr frame) const {
+  {
+    std::lock_guard<std::mutex> lock(detectionAreasMutex_);
+    const auto iter = detectionAreas_.find(frame->id());
+    if (iter != detectionAreas_.end()) {
+      return iter->second;
+    }
+  }
+  // Sized from the camera geometry: older frames have their images freed to save memory.
+  int area = 0;
+  for (size_t im = 0; im < frame->numFrames(); ++im) {
+    const int rows = int(frame->geometry(im)->imageHeight())/10;
+    const int cols = int(frame->geometry(im)->imageWidth())/10;
+    if (rows == 0 || cols == 0) continue;
+    const double radius = double(std::min(rows,cols))*kptradius_;
+    cv::Mat detections = cv::Mat::zeros(rows, cols, CV_8UC1);
+    const size_t num = frame->numKeypoints(im);
+    cv::KeyPoint keypoint;
+    for (size_t k = 0; k < num; ++k) {
+      frame->getCvKeypoint(im, k, keypoint);
+      cv::circle(detections, keypoint.pt*0.1, int(radius), cv::Scalar(255), cv::FILLED);
+    }
+    area += cv::countNonZero(detections);
+  }
+  std::lock_guard<std::mutex> lock(detectionAreasMutex_);
+  detectionAreas_[frame->id()] = area;
+  return area;
+}
+
+double ViSlamBackend::overlapFraction(
+    const MultiFramePtr frameA, const LandmarkKeypoints & keypointsA,
+    const MultiFramePtr frameB, const LandmarkKeypoints & keypointsB) const {
 
   OKVIS_ASSERT_TRUE(Exception, frameA->numFrames() == frameB->numFrames(),
                     "must be same number of frames")
   const size_t numFrames = frameA->numFrames();
   const MultiFramePtr frames[2] = {frameA, frameB};
 
-  std::set<LandmarkId> landmarks[2];
-  std::vector<cv::Mat> detectionsImg[2];
-  detectionsImg[0].resize(numFrames);
-  detectionsImg[1].resize(numFrames);
-  std::vector<cv::Mat> matchesImg[2];
-  matchesImg[0].resize(numFrames);
-  matchesImg[1].resize(numFrames);
-
-  // paint detection images and remember matched points
-  for(size_t f=0; f<2; ++f) {
-    for (size_t im = 0; im < frames[f]->numFrames(); ++im) {
-      if(frames[f]->image(im).empty()) continue;
-      const int rows = frames[f]->image(im).rows/10;
-      const int cols = frames[f]->image(im).cols/10;
-      const double radius = double(std::min(rows,cols))*kptradius_;
-      detectionsImg[f].at(im) = cv::Mat::zeros(rows, cols, CV_8UC1);
-      matchesImg[f].at(im) = cv::Mat::zeros(rows, cols, CV_8UC1);
-      const size_t num = frames[f]->numKeypoints(im);
-      cv::KeyPoint keypoint;
-      for (size_t k = 0; k < num; ++k) {
-        frames[f]->getCvKeypoint(im, k, keypoint);
-        cv::circle(detectionsImg[f].at(im), keypoint.pt*0.1, int(radius), cv::Scalar(255),
-                   cv::FILLED);
-        uint64_t lmId = frames[f]->landmarkId(im, k);
-        if (lmId != 0) {
-          landmarks[f].insert(LandmarkId(lmId));
-        }
-      }
+  // keypoints of either frame whose landmark both frames observe
+  std::vector<std::pair<size_t, size_t>> matched[2];
+  auto a = keypointsA.begin();
+  auto b = keypointsB.begin();
+  while (a != keypointsA.end() && b != keypointsB.end()) {
+    if (a->first < b->first) {
+      ++a;
+    } else if (b->first < a->first) {
+      ++b;
+    } else {
+      const uint64_t lmId = a->first;
+      for (; a != keypointsA.end() && a->first == lmId; ++a) matched[0].push_back(a->second);
+      for (; b != keypointsB.end() && b->first == lmId; ++b) matched[1].push_back(b->second);
     }
   }
 
-  // find matches
-  std::set<LandmarkId> matches;
-  std::set_intersection(
-      landmarks[0].begin(), landmarks[0].end(),landmarks[1].begin(),
-      landmarks[1].end(), std::inserter(matches,matches.begin()));
-
   // without matches there will be no overlap
-  if(matches.size() == 0) {
+  if(matched[0].empty()) {
     return 0.0;
   }
 
-  // draw match images
-  for(size_t f=0; f<2; ++f) {
-    for (size_t im = 0; im < frames[f]->numFrames(); ++im) {
-      if(frames[f]->image(im).empty()) continue;
-      cv::KeyPoint keypoint;
-      const size_t num = frames[f]->numKeypoints(im);
-      const int rows = frames[f]->image(im).rows/10;
-      const int cols = frames[f]->image(im).cols/10;
-      const double radius = double(std::min(rows,cols))*kptradius_;
-      for (size_t k = 0; k < num; ++k) {
-        frames[f]->getCvKeypoint(im, k, keypoint);
-        if (matches.count(LandmarkId(frames[f]->landmarkId(im, k)))) {
-          cv::circle(matchesImg[f].at(im), keypoint.pt*0.1, int(radius), cv::Scalar(255),
-                     cv::FILLED);
-        }
-      }
-    }
-  }
-
-  // IoU
+  // IoU of matched and detected keypoint areas. Matched keypoints are a subset of the detected
+  // ones, painted with the same radius, so the intersection is the matched area and the union is
+  // the detected area.
   double overlap[2];
   for(size_t f=0; f<2; ++f) {
-    int intersectionCount = 0;
-    int unionCount = 0;
-    for (size_t im = 0; im < frames[f]->numFrames(); ++im) {
-      if(frames[f]->image(im).empty()) continue;
-      cv::Mat intersectionMask, unionMask;
-      cv::bitwise_and(matchesImg[f].at(im), detectionsImg[f].at(im), intersectionMask);
-      cv::bitwise_or(matchesImg[f].at(im), detectionsImg[f].at(im), unionMask);
-      intersectionCount += cv::countNonZero(intersectionMask);
-      unionCount += cv::countNonZero(unionMask);
+    std::vector<cv::Mat> matchesImg(numFrames);
+    for (size_t im = 0; im < numFrames; ++im) {
+      const int rows = int(frames[f]->geometry(im)->imageHeight())/10;
+      const int cols = int(frames[f]->geometry(im)->imageWidth())/10;
+      if (rows == 0 || cols == 0) continue;
+      matchesImg[im] = cv::Mat::zeros(rows, cols, CV_8UC1);
     }
-    overlap[f] = double(intersectionCount)/double(unionCount);
+    cv::KeyPoint keypoint;
+    for (const auto & observation : matched[f]) {
+      cv::Mat & matches = matchesImg[observation.first];
+      if (matches.empty()) continue;
+      const double radius = double(std::min(matches.rows, matches.cols))*kptradius_;
+      frames[f]->getCvKeypoint(observation.first, observation.second, keypoint);
+      cv::circle(matches, keypoint.pt*0.1, int(radius), cv::Scalar(255), cv::FILLED);
+    }
+    int intersectionCount = 0;
+    for (const cv::Mat & matches : matchesImg) {
+      if (!matches.empty()) intersectionCount += cv::countNonZero(matches);
+    }
+    overlap[f] = double(intersectionCount)/double(detectionArea(frames[f]));
   }
 
   return std::min(overlap[0], overlap[1]);
