@@ -530,6 +530,21 @@ class ViGraph
    */
   void optimise(int maxIterations, int numThreads, bool verbose);
 
+  /**
+   * @brief Solve for the given free parameter blocks only, all others held constant.
+   *
+   * Solves a separate problem holding just the residual blocks that touch a free block, in the
+   * full problem's order, so Ceres reduces it to the same program as the full problem with every
+   * other block constant -- without walking the whole problem.
+   * @param[in] freeBlocks The free parameter blocks; must be the only non-constant
+   *                       non-landmark blocks of the full problem.
+   * @param[in] maxIterations Maximum number of iterations.
+   * @param[in] numThreads Number of threads.
+   * @param[in] verbose Print out optimisation progress and result, if true.
+   */
+  void optimiseSubproblem(const std::vector<double*>& freeBlocks, int maxIterations,
+                          int numThreads, bool verbose);
+
   /// \brief Set a limit for realtime-ish operation.
   /// \param timeLimit Maximum time allowed [s].
   /// \param minIterations Minimum iterations to be carried out irrespective of time limit.

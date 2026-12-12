@@ -842,6 +842,16 @@ void ProblemImpl::GetParameterBlocks(
   }
 }
 
+void ProblemImpl::GetParameterBlocksInProgramOrder(
+    std::vector<double*>* parameter_blocks) const {
+  CHECK(parameter_blocks != nullptr);
+  const std::vector<ParameterBlock*>& blocks = program().parameter_blocks();
+  parameter_blocks->resize(blocks.size());
+  for (size_t i = 0; i < blocks.size(); ++i) {
+    (*parameter_blocks)[i] = blocks[i]->mutable_user_state();
+  }
+}
+
 void ProblemImpl::GetResidualBlocks(
     std::vector<ResidualBlockId>* residual_blocks) const {
   CHECK(residual_blocks != nullptr);

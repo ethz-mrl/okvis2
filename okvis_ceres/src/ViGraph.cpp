@@ -36,6 +36,9 @@
  * @author Stefan Leutenegger
  */
 
+#include <algorithm>
+#include <unordered_set>
+
 #include <okvis/ViGraph.hpp>
 #include <okvis/assert_macros.hpp>
 #include <okvis/timing/Timer.hpp>
@@ -939,6 +942,68 @@ void ViGraph::optimise(int maxIterations, int /*numThreads*/, bool verbose)
   ::ceres::Solve(options_, problem_.get(), &summary_);
 
   // summary output
+  if (verbose) {
+    LOG(INFO) << summary_.FullReport();
+  }
+}
+
+void ViGraph::optimiseSubproblem(const std::vector<double*>& freeBlocks, int maxIterations,
+                                 int numThreads, bool verbose)
+{
+#ifdef USE_OPENMP
+  options_.num_threads = int(numThreads);
+#else
+  (void)numThreads;
+#endif
+  options_.max_num_iterations = int(maxIterations);
+  options_.minimizer_progress_to_stdout = verbose;
+
+  std::unordered_set<::ceres::ResidualBlockId> touching;
+  std::vector<::ceres::ResidualBlockId> ids;
+  for(double* block : freeBlocks) {
+    problem_->GetResidualBlocksForParameterBlock(block, &ids);
+    touching.insert(ids.begin(), ids.end());
+  }
+
+  ::ceres::Problem::Options problemOptions;
+  problemOptions.manifold_ownership = ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  problemOptions.loss_function_ownership = ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  problemOptions.cost_function_ownership = ::ceres::Ownership::DO_NOT_TAKE_OWNERSHIP;
+  ::ceres::Problem subproblem(problemOptions);
+  const auto addBlock = [&](double* block) {
+    subproblem.AddParameterBlock(block, problem_->ParameterBlockSize(block),
+                                 const_cast<::ceres::Manifold*>(problem_->GetManifold(block)));
+  };
+
+  // Ceres keeps parameter and residual blocks in program order, which its reduction preserves.
+  std::vector<double*> blocks;
+  problem_->GetParameterBlocksInProgramOrder(&blocks);
+  for(double* block : blocks) {
+    if(std::find(freeBlocks.begin(), freeBlocks.end(), block) != freeBlocks.end()) {
+      addBlock(block);
+    }
+  }
+  problem_->GetResidualBlocks(&ids);
+  std::vector<double*> parameters;
+  for(::ceres::ResidualBlockId id : ids) {
+    if(!touching.count(id)) {
+      continue;
+    }
+    problem_->GetParameterBlocksForResidualBlock(id, &parameters);
+    for(double* block : parameters) {
+      if(!subproblem.HasParameterBlock(block)) {
+        addBlock(block);
+        subproblem.SetParameterBlockConstant(block);
+      }
+    }
+    subproblem.AddResidualBlock(
+        const_cast<::ceres::CostFunction*>(problem_->GetCostFunctionForResidualBlock(id)),
+        const_cast<::ceres::LossFunction*>(problem_->GetLossFunctionForResidualBlock(id)),
+        parameters);
+  }
+
+  ::ceres::Solve(options_, &subproblem, &summary_);
+
   if (verbose) {
     LOG(INFO) << summary_.FullReport();
   }

@@ -41,6 +41,13 @@ if(NOT USE_SYSTEM_CERES)
                  ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/internal/ceres/problem_impl.cc)
   copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/ceres-solver/internal/ceres/reorder_program.cc
                  ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/internal/ceres/reorder_program.cc)
+  # Problem::GetParameterBlocksInProgramOrder, used to build pose-only subproblems.
+  copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/ceres-solver/include/ceres/problem.h
+                 ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/include/ceres/problem.h)
+  copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/ceres-solver/internal/ceres/problem.cc
+                 ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/internal/ceres/problem.cc)
+  copy_if_exists(${CMAKE_CURRENT_SOURCE_DIR}/patches/ceres-solver/internal/ceres/problem_impl.h
+                 ${CMAKE_CURRENT_SOURCE_DIR}/ceres-solver/internal/ceres/problem_impl.h)
   add_subdirectory(ceres-solver)
 endif()
 

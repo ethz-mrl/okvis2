@@ -42,7 +42,6 @@
 #include <iostream>
 #include <iomanip>
 #include <algorithm>
-
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/imgcodecs/imgcodecs.hpp>
 
@@ -769,6 +768,10 @@ void ViSlamBackend::optimiseRealtimeGraph(
     }
   }
 
+  // Pose-only solves run on a subproblem of the free blocks, so the landmarks need not be frozen
+  // in the full problem; they are never constant there otherwise.
+  const bool solveSubproblem = onlyNewestState && isInitialised;
+
   // freeze if requested
   bool frozen = false;
   StateId unfreezeId;
@@ -790,8 +793,10 @@ void ViSlamBackend::optimiseRealtimeGraph(
       realtimeGraph_.freezeSpeedAndBiasesUntil(riter->first);
       frozen = true;
     }
-    for(const auto & lm : realtimeGraph_.landmarks_) {
-      realtimeGraph_.problem_->SetParameterBlockConstant(lm.second.hPoint->parameters());
+    if(!solveSubproblem) {
+      for(const auto & lm : realtimeGraph_.landmarks_) {
+        realtimeGraph_.problem_->SetParameterBlockConstant(lm.second.hPoint->parameters());
+      }
     }
 
     // freeze extrinsics
@@ -805,7 +810,31 @@ void ViSlamBackend::optimiseRealtimeGraph(
 
 
   realtimeGraph_.options_.linear_solver_type = ::ceres::DENSE_SCHUR;
-  realtimeGraph_.optimise(numIter, numThreads, verbose);
+  if(solveSubproblem) {
+    std::vector<double*> freeBlocks;
+    for(auto riter = realtimeGraph_.states_.rbegin(); riter != realtimeGraph_.states_.rend();
+        ++riter) {
+      const ViGraph::State & state = riter->second;
+      if(state.pose->fixed() && state.speedAndBias->fixed()) {
+        break;
+      }
+      std::vector<double*> stateBlocks = {state.pose->parameters(),
+                                          state.speedAndBias->parameters()};
+      for(const auto & extrinsics : state.extrinsics) {
+        stateBlocks.push_back(extrinsics->parameters());
+      }
+      for(double* block : stateBlocks) {
+        if(realtimeGraph_.problem_->HasParameterBlock(block)
+           && !realtimeGraph_.problem_->IsParameterBlockConstant(block)
+           && std::find(freeBlocks.begin(), freeBlocks.end(), block) == freeBlocks.end()) {
+          freeBlocks.push_back(block);
+        }
+      }
+    }
+    realtimeGraph_.optimiseSubproblem(freeBlocks, numIter, numThreads, verbose);
+  } else {
+    realtimeGraph_.optimise(numIter, numThreads, verbose);
+  }
 
   // unfreeze if necessary
   if(onlyNewestState) {
@@ -821,7 +850,7 @@ void ViSlamBackend::optimiseRealtimeGraph(
       realtimeGraph_.unfreezePosesFrom(unfreezeId);
       realtimeGraph_.unfreezeSpeedAndBiasesFrom(unfreezeId);
     }
-    if(onlyNewestState) {
+    if(!solveSubproblem) {
       for(const auto & lm : realtimeGraph_.landmarks_) {
         realtimeGraph_.problem_->SetParameterBlockVariable(lm.second.hPoint->parameters());
       }
