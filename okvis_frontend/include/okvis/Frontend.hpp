@@ -48,6 +48,7 @@
 #include <okvis/assert_macros.hpp>
 #include <okvis/timing/Timer.hpp>
 #include <thread>
+#include <unordered_map>
 
 namespace DBoW2 {
 class BowVector;
@@ -368,6 +369,9 @@ private:
   /// https://en.cppreference.com/w/cpp/language/pimpl
   class DBoW;
   std::unique_ptr<DBoW> dBow_; ///< DBoW object (PIMPL).
+
+  /// Timestamp of the frame in which each old keyframe last failed loop-closure verification.
+  std::unordered_map<uint64_t, okvis::Time> loopClosureLastFailed_;
 
   /**
    * @brief Get filtered DBoW query.

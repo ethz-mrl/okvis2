@@ -155,6 +155,12 @@ struct EstimatorParameters {
   double p_dbow; ///< Match threshold for dBoW -- unfortunately this varies with setups.
   double drift_percentage_heuristic; ///< % allowed drift in loop closures rel. to dist. travelled.
   bool publish_state_only = false; ///< Publish only the newest state per frame (no updated states/landmarks).
+  /// Loop-closure candidates older than this that failed verification are retried at most every
+  /// loop_closure_recheck_age_fraction times their age. [s]
+  double loop_closure_recheck_min_age = 120.0;
+  /// Minimum retry interval of an old candidate that failed verification, as a fraction of its
+  /// age. 0 disables.
+  double loop_closure_recheck_age_fraction = 0.005;
   /// Reproducible runs: fixed RANSAC seeds, single-threaded Ceres, full-graph optimisation run
   /// synchronously and lossless publishing. Slower; meant for verifying output-preserving changes.
   bool deterministic = false;

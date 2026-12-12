@@ -291,6 +291,14 @@ void ViParametersReader::readConfigFile(const std::string& filename) {
     parseEntry(file["estimator_parameters"], "publish_state_only",
                viParameters_.estimator.publish_state_only);
   }
+  if (!file["estimator_parameters"]["loop_closure_recheck_min_age"].empty()) {
+    viParameters_.estimator.loop_closure_recheck_min_age =
+        double(file["estimator_parameters"]["loop_closure_recheck_min_age"]);
+  }
+  if (!file["estimator_parameters"]["loop_closure_recheck_age_fraction"].empty()) {
+    viParameters_.estimator.loop_closure_recheck_age_fraction =
+        double(file["estimator_parameters"]["loop_closure_recheck_age_fraction"]);
+  }
   if (!file["estimator_parameters"]["deterministic"].empty()) {
     parseEntry(file["estimator_parameters"], "deterministic",
                viParameters_.estimator.deterministic);

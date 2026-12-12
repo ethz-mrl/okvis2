@@ -91,7 +91,9 @@ FILE* loopClosureStatsFile() {
     const char* path = std::getenv("OKVIS_LC_STATS");
     FILE* f = path ? std::fopen(path, "w") : nullptr;
     if (f) {
-      std::fprintf(f, "frame_id,frame_ns,old_id,old_ns,rank,p,attempts,cap,outcome\n");
+      std::fprintf(f, "frame_id,frame_ns,old_id,old_ns,rank,p,attempts,cap,outcome,"
+                      "est_dist,est_axis_deg,est_rot_deg,ver_dist,ver_axis_deg,ver_rot_deg,"
+                      "err_pos,err_rot_deg\n");
     }
     return f;
   }();
@@ -102,8 +104,38 @@ void logLoopClosureCandidate(uint64_t frameId, uint64_t frameNs, uint64_t oldId,
                              size_t rank, double p, size_t attempts, size_t cap,
                              const char* outcome) {
   if (FILE* f = loopClosureStatsFile()) {
-    std::fprintf(f, "%lu,%lu,%lu,%lu,%zu,%.6f,%zu,%zu,%s\n", frameId, frameNs, oldId, oldNs, rank,
+    std::fprintf(f, "%lu,%lu,%lu,%lu,%zu,%.6f,%zu,%zu,%s", frameId, frameNs, oldId, oldNs, rank,
                  p, attempts, cap, outcome);
+  }
+}
+
+double rotationDeg(const Eigen::Matrix3d& R) {
+  return Eigen::AngleAxisd(R).angle() * 180.0 / M_PI;
+}
+
+double opticalAxisDeg(const Eigen::Matrix3d& R) {
+  return std::acos(std::max(-1.0, std::min(1.0, R(2, 2)))) * 180.0 / M_PI;
+}
+
+/// Appends camera-0 geometry of a candidate: estimated relative pose and, if verified, the
+/// verified one and its difference to the estimate. Ends the line.
+void logLoopClosureGeometry(const okvis::kinematics::Transformation& T_Sold_Snew_est,
+                            const okvis::kinematics::Transformation* T_Sold_Snew_ver,
+                            const okvis::kinematics::Transformation& T_SC) {
+  FILE* f = loopClosureStatsFile();
+  if (!f) {
+    return;
+  }
+  const okvis::kinematics::Transformation T_est = T_SC.inverse() * T_Sold_Snew_est * T_SC;
+  std::fprintf(f, ",%.4f,%.3f,%.3f", T_est.r().norm(), opticalAxisDeg(T_est.C()),
+               rotationDeg(T_est.C()));
+  if (T_Sold_Snew_ver) {
+    const okvis::kinematics::Transformation T_ver = T_SC.inverse() * (*T_Sold_Snew_ver) * T_SC;
+    std::fprintf(f, ",%.4f,%.3f,%.3f,%.4f,%.3f\n", T_ver.r().norm(), opticalAxisDeg(T_ver.C()),
+                 rotationDeg(T_ver.C()), (T_ver.r() - T_est.r()).norm(),
+                 rotationDeg(T_est.C().transpose() * T_ver.C()));
+  } else {
+    std::fprintf(f, ",,,,,\n");
   }
 }
 } // namespace
@@ -847,6 +879,7 @@ bool Frontend::dataAssociationAndInitialization(
       std::shared_ptr<const MultiFrame> oldFrame;
       kinematics::Transformation T_Sold_Snew;
       Eigen::Matrix<double, 6, 6> H;
+      bool skipped;
       bool verified;
     };
     const size_t attemptCap = std::max(size_t(10),dBow_->poseIds.size()/20);
@@ -863,9 +896,21 @@ bool Frontend::dataAssociationAndInitialization(
          || estimator.isRecentLoopClosureFrame(oldId) || !estimator.isPlaceRecognitionFrame(oldId)) {
         continue;
       }
-      candidates.push_back(Candidate{rank, p, estimator.multiFrame(oldId),
-                                     kinematics::Transformation(),
-                                     Eigen::Matrix<double, 6, 6>::Zero(), false});
+      // Old candidates that failed verification are retried less often the older they are. A
+      // skipped candidate still takes its slot under attemptCap, so no candidate beyond today's
+      // cap gets considered.
+      std::shared_ptr<const MultiFrame> oldFrame = estimator.multiFrame(oldId);
+      bool skipped = false;
+      const double age = (framesInOut->timestamp() - oldFrame->timestamp()).toSec();
+      if(params.estimator.loop_closure_recheck_age_fraction > 0.0
+         && age > params.estimator.loop_closure_recheck_min_age) {
+        const auto lastFailed = loopClosureLastFailed_.find(oldFrame->id());
+        skipped = lastFailed != loopClosureLastFailed_.end()
+            && (framesInOut->timestamp() - lastFailed->second).toSec()
+               < params.estimator.loop_closure_recheck_age_fraction * age;
+      }
+      candidates.push_back(Candidate{rank, p, std::move(oldFrame), kinematics::Transformation(),
+                                     Eigen::Matrix<double, 6, 6>::Zero(), skipped, false});
     }
 
     // verify with RANSAC and refine
@@ -876,6 +921,9 @@ bool Frontend::dataAssociationAndInitialization(
       try {
         for(size_t i = nextCandidate++; i < candidates.size(); i = nextCandidate++) {
           Candidate& candidate = candidates[i];
+          if(candidate.skipped) {
+            continue;
+          }
           candidate.verified = verifyRecognisedPlace(estimator, params, framesInOut,
                                                      candidate.oldFrame, candidate.T_Sold_Snew,
                                                      candidate.H, 10);
@@ -905,15 +953,31 @@ bool Frontend::dataAssociationAndInitialization(
       const Candidate& candidate = candidates[attemptIndex];
       const std::shared_ptr<const MultiFrame>& oldFrame = candidate.oldFrame;
       const double p = candidate.p;
+      kinematics::Transformation T_Sold_Snew_est;
+      if(loopClosureStatsFile()) {
+        T_Sold_Snew_est = kinematics::Transformation(estimator.pose(StateId(oldFrame->id()))).inverse()
+            * kinematics::Transformation(estimator.pose(StateId(framesInOut->id())));
+      }
       const auto logCandidate = [&](const char* outcome) {
         logLoopClosureCandidate(framesInOut->id(), framesInOut->timestamp().toNSec(),
                                 oldFrame->id(), oldFrame->timestamp().toNSec(), candidate.rank,
                                 p, attemptIndex, attemptCap, outcome);
+        logLoopClosureGeometry(T_Sold_Snew_est,
+                               candidate.verified ? &candidate.T_Sold_Snew : nullptr,
+                               kinematics::Transformation(
+                                   estimator.extrinsics(StateId(framesInOut->id()), 0)));
       };
+      if(candidate.skipped) {
+        logCandidate("skipped");
+        continue;
+      }
       if(!candidate.verified) {
+        loopClosureLastFailed_[oldFrame->id()] = framesInOut->timestamp();
         logCandidate("unverified");
         continue;
       }
+      // a verified candidate may still be declined for drift reasons that change every frame
+      loopClosureLastFailed_.erase(oldFrame->id());
       kinematics::Transformation T_Sold_Snew = candidate.T_Sold_Snew;
       const Eigen::Matrix<double, 6, 6> H = candidate.H;
 
