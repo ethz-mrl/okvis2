@@ -387,13 +387,13 @@ bool ViGraph::addLandmark(LandmarkId landmarkId, const Eigen::Vector4d &homogene
                               &homogeneousPointManifold_);
   landmark.hPoint->setLocalParameterizationPtr(&homogeneousPointManifold_);
   landmarks_[landmarkId] = landmark;
+  nextLandmarkId_ = std::max(nextLandmarkId_, landmarkId.value() + 1);
   return true;
 }
 
 LandmarkId ViGraph::addLandmark(const Eigen::Vector4d &homogeneousPoint, bool initialised)
 {
-  const LandmarkId landmarkId = landmarks_.empty() ?
-        LandmarkId(1) : LandmarkId(landmarks_.rbegin()->first+1); // always increase highest ID by 1
+  const LandmarkId landmarkId(nextLandmarkId_++);
   Landmark landmark;
   landmark.hPoint.reset(new ceres::HomogeneousPointParameterBlock(
                           homogeneousPoint, landmarkId.value(), initialised));

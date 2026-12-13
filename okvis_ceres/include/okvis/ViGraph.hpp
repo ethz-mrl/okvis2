@@ -651,6 +651,9 @@ protected:
   // this stores the elements of the graph (note the redundancy for spee in the states)
   std::map<StateId, State> states_; ///< Store all states.
   std::map<LandmarkId, Landmark> landmarks_; ///< Contains all current landmarks.
+  /// Next ID for addLandmark(). Never decreases, so a removed landmark's ID is not reused while
+  /// stale references to it (full graph copy, keypoints of old frames) may still exist.
+  uint64_t nextLandmarkId_ = 1;
   std::map<KeypointIdentifier, Observation> observations_; ///< Contains all observations.
 
   /// \brief Store parameterisation locally.
