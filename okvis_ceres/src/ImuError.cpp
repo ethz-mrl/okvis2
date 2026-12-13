@@ -136,7 +136,7 @@ int ImuError::append(const okvis::kinematics::Transformation& /*T_WS*/,
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t1_;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -339,7 +339,7 @@ int ImuError::redoPreintegration(const okvis::kinematics::Transformation& /*T_WS
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t1_;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -620,7 +620,7 @@ int ImuError::propagation(const okvis::ImuMeasurementDeque & imuMeasurements,
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }

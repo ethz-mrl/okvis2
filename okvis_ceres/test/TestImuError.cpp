@@ -277,5 +277,97 @@ TEST(okvisTestSuite, ImuError){
                     "translation not close enough")
 }
 
+namespace {
 
+// At rest except for a gyro yaw ramp of slope k [rad/s^2]. Rotating about the gravity axis leaves
+// the specific force constant, and the midpoint rule is exact for a ramp about a fixed axis, so
+// the yaw change is exactly k*(t_e^2-t_s^2)/2 however the integration steps are split.
+struct YawRampSetup {
+  okvis::ImuParameters imuParameters;
+  okvis::ImuMeasurementDeque imuMeasurements;
+  const double k = 100.0;
 
+  YawRampSetup() {
+    imuParameters.a0.setZero();
+    imuParameters.g = 9.81;
+    imuParameters.a_max = 1000.0;
+    imuParameters.g_max = 1000.0;
+    imuParameters.sigma_g_c = 6.0e-4;
+    imuParameters.sigma_a_c = 2.0e-3;
+    imuParameters.sigma_gw_c = 3.0e-6;
+    imuParameters.sigma_aw_c = 2.0e-5;
+    for (int i = 0; i <= 5; ++i) {
+      const double t = 1.0 + 0.01 * i; // 100 Hz
+      imuMeasurements.push_back(okvis::ImuMeasurement(
+          okvis::Time(t), okvis::ImuSensorReadings(Eigen::Vector3d(0.0, 0.0, k * (t - 1.0)),
+                                                   Eigen::Vector3d(0.0, 0.0, imuParameters.g))));
+    }
+  }
+
+  double expectedYaw(double t_s, double t_e) const {
+    return 0.5 * k * ((t_e - 1.0) * (t_e - 1.0) - (t_s - 1.0) * (t_s - 1.0));
+  }
+
+  static double yaw(const okvis::kinematics::Transformation& T_WS) {
+    return 2.0 * atan2(T_WS.q().z(), T_WS.q().w());
+  }
+
+  void propagate(double t_s, double t_e, okvis::kinematics::Transformation& T_WS,
+                 okvis::SpeedAndBias& speedAndBias) const {
+    T_WS.setIdentity();
+    speedAndBias.setZero();
+    okvis::ceres::ImuError::propagation(imuMeasurements, imuParameters, T_WS, speedAndBias,
+                                        okvis::Time(t_s), okvis::Time(t_e));
+  }
+
+  // Weighted residual norm of the error term between the identity at rest and the given end.
+  double residualNorm(const okvis::ceres::ImuError& error,
+                      const okvis::kinematics::Transformation& T_WS_1,
+                      const okvis::SpeedAndBias& speedAndBias_1) const {
+    okvis::ceres::PoseParameterBlock pose0(okvis::kinematics::Transformation(), 0, okvis::Time());
+    okvis::ceres::SpeedAndBiasParameterBlock sb0(okvis::SpeedAndBias::Zero(), 1, okvis::Time());
+    okvis::ceres::PoseParameterBlock pose1(T_WS_1, 2, okvis::Time());
+    okvis::ceres::SpeedAndBiasParameterBlock sb1(speedAndBias_1, 3, okvis::Time());
+    const double* parameters[4] = {pose0.parameters(), sb0.parameters(), pose1.parameters(),
+                                   sb1.parameters()};
+    Eigen::Matrix<double, 15, 1> residuals;
+    EXPECT_TRUE(error.Evaluate(parameters, residuals.data(), nullptr));
+    return residuals.norm();
+  }
+
+  okvis::kinematics::Transformation expectedPose(double t_s, double t_e) const {
+    const double half = 0.5 * expectedYaw(t_s, t_e);
+    return okvis::kinematics::Transformation(
+        Eigen::Vector3d::Zero(), Eigen::Quaterniond(cos(half), 0.0, 0.0, sin(half)));
+  }
+};
+
+} // namespace
+
+TEST(okvisTestSuite, ImuErrorWithinOneImuInterval) {
+  YawRampSetup setup;
+  const okvis::SpeedAndBias atRest = okvis::SpeedAndBias::Zero();
+  okvis::kinematics::Transformation T_WS;
+  okvis::SpeedAndBias speedAndBias;
+
+  // Both times inside the IMU interval [1.00, 1.01], and spanning several intervals.
+  for (const double t_e : {1.007, 1.027}) {
+    setup.propagate(1.003, t_e, T_WS, speedAndBias);
+    EXPECT_NEAR(YawRampSetup::yaw(T_WS), setup.expectedYaw(1.003, t_e), 1e-12);
+    EXPECT_LT(T_WS.r().norm(), 1e-12);
+    EXPECT_LT(speedAndBias.head<3>().norm(), 1e-12);
+  }
+
+  // Preintegration.
+  okvis::ceres::ImuError error(setup.imuMeasurements, setup.imuParameters,
+                               okvis::Time(1.003), okvis::Time(1.007));
+  EXPECT_LT(setup.residualNorm(error, setup.expectedPose(1.003, 1.007), atRest), 1e-6);
+
+  // Appending a segment that starts and ends inside the same IMU interval.
+  okvis::ceres::ImuError appended(setup.imuMeasurements, setup.imuParameters,
+                                  okvis::Time(1.003), okvis::Time(1.005));
+  EXPECT_LT(setup.residualNorm(appended, setup.expectedPose(1.003, 1.005), atRest), 1e-6);
+  appended.append(setup.expectedPose(1.003, 1.005), atRest, setup.imuMeasurements,
+                  okvis::Time(1.007));
+  EXPECT_LT(setup.residualNorm(appended, setup.expectedPose(1.003, 1.007), atRest), 1e-6);
+}
