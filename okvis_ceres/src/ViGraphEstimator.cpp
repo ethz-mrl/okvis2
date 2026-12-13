@@ -145,7 +145,7 @@ bool ViGraphEstimator::eliminateStateByImuMerge(StateId stateId, StateId refId)
   State& otherstate = states_.at(keyframeId);
   kinematics::Transformation T_Sk_W = otherstate.pose->estimate().inverse();
   anyState.T_Sk_S = T_Sk_W * states_[stateId].pose->estimate();
-  anyState.v_Sk = T_Sk_W.C() * otherstate.speedAndBias->estimate().head<3>();
+  anyState.v_Sk = T_Sk_W.C() * states_.at(stateId).speedAndBias->estimate().head<3>();
 
   // book-keeping
   OKVIS_ASSERT_TRUE(Exception,
