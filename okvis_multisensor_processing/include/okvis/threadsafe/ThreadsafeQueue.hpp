@@ -216,6 +216,7 @@ class Queue {
     }
     *value = queue_.front();
     queue_.pop();
+    pthread_cond_signal(&condition_full_);  // Notify that space is available.
     pthread_mutex_unlock(&mutex_);
     return true;
   }

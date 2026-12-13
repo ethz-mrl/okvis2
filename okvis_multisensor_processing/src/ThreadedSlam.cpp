@@ -37,6 +37,7 @@
  * @author Andreas Forster
  */
 
+#include <limits>
 #include <map>
 
 #include <pthread.h>
@@ -230,7 +231,11 @@ bool ThreadedSlam::addImuMeasurement(const okvis::Time& stamp,
 
   if (blocking_)
   {
-    return imuMeasurementsReceived_.PushBlockingIfFull(imu_measurement, size_t(imuQueueSize));
+    // Unbounded: processFrame() only drains IMU once the next frame has arrived, so a bounded
+    // queue deadlocks when the gap to the next frame holds more than imuQueueSize measurements.
+    // The single-slot camera queue already keeps the producer at most one frame ahead.
+    return imuMeasurementsReceived_.PushBlockingIfFull(
+        imu_measurement, std::numeric_limits<size_t>::max());
   }
   else
   {
