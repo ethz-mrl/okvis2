@@ -187,7 +187,7 @@ opengv::relative_pose::FrameRelativeAdapter::FrameRelativeAdapter(const Estimato
     sigmaAngles2_[idx2] = sqrt(2) * keypointStdDev * keypointStdDev
         / (fu2 * fu2);
     if(!frameBPtr->getBackProjection(camIdB, idx2, bearingVectors2_[idx2])) {
-      bearingVectors1_[idx1] = Eigen::Vector3d(1,0,0);
+      bearingVectors2_[idx2] = Eigen::Vector3d(1,0,0);
       /// \todo think of a better way to deal with unsuccessful backpr.
     }
     bearingVectors2_[idx2].normalize();
