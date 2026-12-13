@@ -81,7 +81,7 @@ ImuError::ImuError(const okvis::ImuMeasurementDeque & imuMeasurements,
 }
 
 int ImuError::append(const okvis::kinematics::Transformation& /*T_WS*/,
-                     const okvis::SpeedAndBias & speedAndBiases,
+                     const okvis::SpeedAndBias & /*speedAndBiases*/,
                      const okvis::ImuMeasurementDeque & imuMeasurements, const okvis::Time& t_1)
 {
   // sanity check for time overlap and end time consistency
@@ -112,6 +112,9 @@ int ImuError::append(const okvis::kinematics::Transformation& /*T_WS*/,
 
   // increments, cross matrix accumulation, sub-Jacobians,
   // the Jacobian of the increment (w/o biases): all left, not reset!
+  // The appended part must use the same linearisation point as the existing preintegration,
+  // which the bias correction in Evaluate assumes is speedAndBiases_ref_.
+  const okvis::SpeedAndBias & speedAndBiases = speedAndBiases_ref_;
 
   bool hasStarted = false;
   int i = 0;
