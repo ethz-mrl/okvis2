@@ -129,24 +129,34 @@ bool ReprojectionError<GEOMETRY_T>::EvaluateWithMinimalJacobians(
   measurement_t kp;
   Eigen::Matrix<double, 2, 4> Jh;
   Eigen::Matrix<double, 2, 4> Jh_weighted;
+  okvis::cameras::ProjectionStatus status;
   if (jacobians != nullptr) {
-    cameraGeometry_->projectHomogeneous(hp_C, &kp, &Jh);
+    status = cameraGeometry_->projectHomogeneous(hp_C, &kp, &Jh);
     Jh_weighted = squareRootInformation_ * Jh;
   } else {
-    cameraGeometry_->projectHomogeneous(hp_C, &kp);
+    status = cameraGeometry_->projectHomogeneous(hp_C, &kp);
   }
 
-  measurement_t error = measurement_ - kp;
+  // An invalid projection leaves kp undefined, so the residual is zeroed. A point behind the
+  // camera keeps its residual (outlier checks rely on it) but must not pull the optimisation
+  // through the mirrored projection: in both cases the Jacobians are zeroed.
+  const bool projected = status != okvis::cameras::ProjectionStatus::Invalid;
+  const double depth = hp_C[3] < 0.0 ? -hp_C[2] : hp_C[2];
+  const bool valid = projected && depth > 0.0;
 
-  // weight:
-  measurement_t weighted_error = squareRootInformation_ * error;
+  if (projected) {
+    measurement_t error = measurement_ - kp;
 
-  // assign:
-  residuals[0] = weighted_error[0];
-  residuals[1] = weighted_error[1];
+    // weight:
+    measurement_t weighted_error = squareRootInformation_ * error;
 
-  // check validity:
-  const bool valid = true;
+    // assign:
+    residuals[0] = weighted_error[0];
+    residuals[1] = weighted_error[1];
+  } else {
+    residuals[0] = 0.0;
+    residuals[1] = 0.0;
+  }
 
   // calculate jacobians, if required
   // This is pretty close to Paul Furgale's thesis. eq. 3.100 on page 40

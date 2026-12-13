@@ -47,6 +47,7 @@
 #include <okvis/ceres/PoseLocalParameterization.hpp>
 #include <okvis/ceres/ErrorInterface.hpp>
 #include <okvis/ceres/ReprojectionErrorBase.hpp>
+#include <okvis/cameras/CameraBase.hpp>
 
 namespace okvis {
 namespace ceres {
