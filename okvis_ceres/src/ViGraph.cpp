@@ -828,6 +828,7 @@ void ViGraph::updateLandmarks()
     Eigen::Vector4d best_pos(0.0, 0.0, 0.0, 0.0);
     double minD = 1.0e12;
     Eigen::Matrix3d H = Eigen::Matrix3d::Zero();
+    size_t numConsistent = 0;
     if (num > 0) {
       for (const auto &observation : it->second.observations) {
         kinematics::Transformation T_WS, T_SCi;
@@ -875,6 +876,7 @@ void ViGraph::updateLandmarks()
           //bad = true;
           continue;
         }
+        ++numConsistent;
 
         if (fabs(pos_Ci[3]) > 1.0e-12) {
           if (pos_Ci[2] < minD) {
@@ -899,7 +901,9 @@ void ViGraph::updateLandmarks()
       es.compute(H);
       const double s0 = sqrt(std::max(1.0e-12, es.eigenvalues()[0]));
       quality = (minD - 3.0 / s0) / fabs(std::max(1.0e-12, minD));
-      if (behind) {
+      if (behind || numConsistent == 0) {
+        // with no observation within the gate, minD and H keep their initial values and the
+        // formula above would give a quality of ~1
         quality = 0.0;
       }
       if(quality > 0.15) {
