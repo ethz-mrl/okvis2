@@ -1,11 +1,10 @@
 /**
  * @file TestDBoWFilter.cpp
- * @brief Checks filterDBoWResults against the original Frontend implementation.
+ * @brief Checks filterDBoWResults against a straightforward reference implementation.
  */
 
 #include <algorithm>
-#include <cstdint>
-#include <numeric>
+#include <map>
 #include <random>
 #include <set>
 #include <utility>
@@ -17,54 +16,45 @@
 
 namespace {
 
-// Frontend::getFilteredDBoWResult before the rewrite, minus the pose id lookup.
-std::vector<std::pair<DBoW2::EntryId, double>> originalFilter(
-    const DBoW2::QueryResults &resultsByScore) {
-  DBoW2::QueryResults dBoWResult = resultsByScore;
-  const DBoW2::QueryResults &dBoWResultOrig = resultsByScore;
-  std::sort(dBoWResult.begin(),
-            dBoWResult.end(),
-            [](const DBoW2::Result &lhs, const DBoW2::Result &rhs) { return lhs.Id < rhs.Id; });
+using Selection = std::vector<std::pair<DBoW2::EntryId, double>>;
 
-  std::set<uint64_t> ids;
-  std::set<uint64_t> suppressedIds;
-  const size_t numKeyframes = dBoWResultOrig.size();
-  int nonmaxRadius = 5;
-  for (size_t f = 0; f < numKeyframes; ++f) {
-    const double score = dBoWResultOrig[f].Score;
-    const uint64_t id = dBoWResultOrig[f].Id;
-    if (id >= dBoWResult.size())
-      continue;
-    if (score < 0.4) {
+Selection referenceFilter(const DBoW2::QueryResults &resultsByScore) {
+  std::map<DBoW2::EntryId, double> scoreOfId;
+  for (const DBoW2::Result &result : resultsByScore) {
+    scoreOfId[result.Id] = result.Score;
+  }
+  std::set<DBoW2::EntryId> suppressed;
+  Selection selected;
+  for (const DBoW2::Result &result : resultsByScore) {
+    if (result.Score < 0.4) {
       break;
     }
-    if (suppressedIds.count(f)) {
+    if (suppressed.count(result.Id)) {
       continue;
     }
+    const DBoW2::EntryId begin = result.Id >= 5 ? result.Id - 5 : 0;
+    const DBoW2::EntryId end = result.Id + 5;
     bool isMax = true;
-    for (int a = std::max(0, int(id) - nonmaxRadius);
-         a <= (std::min(int(numKeyframes-1), int(id) + nonmaxRadius));
-         ++a) {
-      if (dBoWResult[a].Score > score) {
+    for (auto it = scoreOfId.lower_bound(begin); it != scoreOfId.end() && it->first <= end; ++it) {
+      if (it->second > result.Score) {
         isMax = false;
       }
     }
     if (!isMax) {
       continue;
     }
-    for (int a = std::max(0, int(id) - nonmaxRadius);
-         a <= (std::min(int(numKeyframes-1), int(id) + nonmaxRadius));
-         ++a) {
-      suppressedIds.insert(a);
+    for (DBoW2::EntryId a = begin; a <= end; ++a) {
+      suppressed.insert(a);
     }
-    ids.insert(id);
+    selected.emplace_back(result.Id, result.Score);
   }
-
-  std::vector<std::pair<DBoW2::EntryId, double>> selected;
-  for (size_t id : ids) {
-    selected.emplace_back(DBoW2::EntryId(id), dBoWResult.at(id).Score);
-  }
+  std::sort(selected.begin(), selected.end());
   return selected;
+}
+
+void sortByScore(DBoW2::QueryResults &results) {
+  std::stable_sort(results.begin(), results.end(),
+                   [](const DBoW2::Result &a, const DBoW2::Result &b) { return a.Score > b.Score; });
 }
 
 DBoW2::QueryResults randomResults(std::mt19937 &rng, size_t databaseSize, double hitFraction,
@@ -77,21 +67,62 @@ DBoW2::QueryResults randomResults(std::mt19937 &rng, size_t databaseSize, double
       results.push_back(DBoW2::Result(DBoW2::EntryId(id), double(level(rng)) / scoreLevels));
     }
   }
-  // Best score first, like TemplatedDatabase::query().
-  std::sort(results.begin(), results.end(),
-            [](const DBoW2::Result &a, const DBoW2::Result &b) { return a.Score > b.Score; });
+  // Ties in database order would be arbitrary in TemplatedDatabase::query(); shuffle them.
+  std::shuffle(results.begin(), results.end(), rng);
+  sortByScore(results);
   return results;
+}
+
+Selection filter(const Selection &idsAndScores) {
+  DBoW2::QueryResults results;
+  for (const auto &entry : idsAndScores) {
+    results.push_back(DBoW2::Result(entry.first, entry.second));
+  }
+  sortByScore(results);
+  Selection selected;
+  okvis::filterDBoWResults(results, selected);
+  return selected;
 }
 
 }  // namespace
 
 TEST(DBoWFilter, Empty) {
-  std::vector<std::pair<DBoW2::EntryId, double>> selected{{1, 1.0}};
+  Selection selected{{1, 1.0}};
   okvis::filterDBoWResults(DBoW2::QueryResults(), selected);
   EXPECT_TRUE(selected.empty());
 }
 
-TEST(DBoWFilter, MatchesOriginal) {
+TEST(DBoWFilter, NeighbourhoodIsById) {
+  // Only far-apart ids are present: each is its own local maximum, even though they are adjacent
+  // in the result list, and each keeps its own score.
+  const Selection expected{{10, 0.5}, {30, 0.9}, {50, 0.7}};
+  EXPECT_EQ(filter({{10, 0.5}, {30, 0.9}, {50, 0.7}}), expected);
+}
+
+TEST(DBoWFilter, IdsAboveResultCountAreKept) {
+  const Selection expected{{100, 0.6}, {200, 0.8}};
+  EXPECT_EQ(filter({{100, 0.6}, {200, 0.8}}), expected);
+}
+
+TEST(DBoWFilter, SuppressionWithinRadius) {
+  // 12 suppresses 8 and 17. 18 is outside 12's radius, but the suppressed 17 still outscores it.
+  Selection results{{8, 0.6}, {12, 0.9}, {17, 0.5}, {18, 0.45}, {30, 0.3}};
+  const Selection expected{{12, 0.9}};
+  EXPECT_EQ(filter(results), expected);
+  // Without 17 dominating it, 18 is a local maximum.
+  results = {{8, 0.6}, {12, 0.9}, {17, 0.4}, {18, 0.45}};
+  const Selection expected2{{12, 0.9}, {18, 0.45}};
+  EXPECT_EQ(filter(results), expected2);
+}
+
+TEST(DBoWFilter, MissingIdsAreIgnored) {
+  // Gaps in the ids must not pull in scores of other entries.
+  const Selection expected{{3, 0.5}, {9, 0.6}};
+  EXPECT_EQ(filter({{3, 0.5}, {9, 0.6}, {20, 0.95}}).size(), 3u);
+  EXPECT_EQ(filter({{3, 0.5}, {9, 0.6}}), expected);
+}
+
+TEST(DBoWFilter, MatchesReference) {
   std::mt19937 rng(42);
   std::vector<std::pair<DBoW2::EntryId, double>> selected;
   for (int trial = 0; trial < 20000; ++trial) {
@@ -99,12 +130,8 @@ TEST(DBoWFilter, MatchesOriginal) {
     const double hitFraction = std::uniform_real_distribution<double>(0.05, 1.0)(rng);
     // Few score levels force many ties; many levels give mostly distinct scores.
     const int scoreLevels = std::uniform_int_distribution<int>(2, 1000)(rng);
-    DBoW2::QueryResults results = randomResults(rng, databaseSize, hitFraction, scoreLevels);
-    if (trial % 2 == 1) {
-      // Both must agree on any input order, not only best-score-first.
-      std::shuffle(results.begin(), results.end(), rng);
-    }
+    const DBoW2::QueryResults results = randomResults(rng, databaseSize, hitFraction, scoreLevels);
     okvis::filterDBoWResults(results, selected);
-    ASSERT_EQ(originalFilter(results), selected) << "trial " << trial;
+    ASSERT_EQ(referenceFilter(results), selected) << "trial " << trial;
   }
 }
