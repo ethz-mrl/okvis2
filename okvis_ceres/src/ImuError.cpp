@@ -53,8 +53,6 @@ namespace okvis {
 /// \brief ceres Namespace for ceres-related functionality implemented in okvis.
 namespace ceres {
 
-std::atomic_bool ImuError::redoPropagationAlways(false);
-
 // Construct with measurements and parameters.
 ImuError::ImuError(const okvis::ImuMeasurementDeque & imuMeasurements,
                    const okvis::ImuParameters & imuParameters,
@@ -857,7 +855,7 @@ bool ImuError::EvaluateWithMinimalJacobians(double const* const * parameters,
     Delta_b = speedAndBiases_0.tail<6>()
           - speedAndBiases_ref_.tail<6>();
     redo_ = redo_ || (Delta_b.head<3>().norm() > 0.0003);
-    if ((redo_ && ((imuMeasurements_.size() < 50) || redoPropagationAlways)) || redoCounter_==0) {
+    if (redo_ || redoCounter_==0) {
       const int steps = redoPreintegration(T_WS_0, speedAndBiases_0);
       if(steps<=0) {
         for(const auto & m : imuMeasurements_)

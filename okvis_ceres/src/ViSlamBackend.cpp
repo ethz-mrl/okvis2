@@ -1877,9 +1877,6 @@ void ViSlamBackend::doFinalBa(
   fullGraph_.unfreezePosesFrom(StateId(1));
   fullGraph_.unfreezeSpeedAndBiasesFrom(StateId(1));
 
-  // make sure IMU errors are reintegrated if needed
-  ceres::ImuError::redoPropagationAlways = true;
-
   // optimise
   std::cout << "Running optimisation (verbose="
             << (verbose?"true)":"false)...") << std::endl;
