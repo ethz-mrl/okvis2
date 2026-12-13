@@ -486,7 +486,7 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
       }
       ctr2++;
     }
-    if (inlierCtr > 0) {
+    if (inlierCtr > 1) {
       descriptorMatrix.conservativeResize(inlierCtr, 48 * 8);
       Eigen::Matrix<float, 1, 48 * 8> stdev
         = ((descriptorMatrix.rowwise() - descriptorMatrix.colwise().mean()).colwise().squaredNorm()
