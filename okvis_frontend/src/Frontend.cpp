@@ -2626,9 +2626,11 @@ int Frontend::runRansac2d2d(Estimator &estimator, const okvis::ViParameters& par
 
     // decide on success and fill inliers
     std::vector<bool> inliers(numCorrespondences, false);
+    bool camRotationOnlySuccess = false;
+    bool camRelPoseSuccess = false;
     if (rotation_only_ratio > rel_pose_ratio || rotation_only_ratio > 0.8f) {
       if (rotation_only_inliers > 10) {
-        rotation_only_success = true;
+        camRotationOnlySuccess = true;
       }
       rotationOnly = true;
       totalInlierNumber += rotation_only_inliers;
@@ -2637,7 +2639,7 @@ int Frontend::runRansac2d2d(Estimator &estimator, const okvis::ViParameters& par
       }
     } else {
       if (rel_pose_inliers > 10 && rel_pose_ratio > 0.8f) {
-        rel_pose_success = true;
+        camRelPoseSuccess = true;
       }
       totalInlierNumber += rel_pose_inliers;
       for (size_t k = 0; k < rel_pose_ransac.inliers_.size(); ++k) {
@@ -2646,9 +2648,11 @@ int Frontend::runRansac2d2d(Estimator &estimator, const okvis::ViParameters& par
     }
 
     // failure?
-    if (!rotation_only_success && !rel_pose_success) {
+    if (!camRotationOnlySuccess && !camRelPoseSuccess) {
       continue;
     }
+    rotation_only_success = rotation_only_success || camRotationOnlySuccess;
+    rel_pose_success = rel_pose_success || camRelPoseSuccess;
 
     // otherwise: kick out outliers!
     std::shared_ptr<okvis::MultiFrame> multiFrame = estimator.multiFrame(StateId(currentFrameId));
@@ -2664,7 +2668,7 @@ int Frontend::runRansac2d2d(Estimator &estimator, const okvis::ViParameters& par
 
     // initialize pose if necessary
     if (initializePose && !isInitialized_) {
-      if (rel_pose_success) {
+      if (camRelPoseSuccess) {
         LOG(INFO) << "Initializing pose from 2D-2D RANSAC";
       } else {
         LOG(INFO) << "Initializing pose from 2D-2D RANSAC: orientation only";
