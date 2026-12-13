@@ -544,6 +544,11 @@ bool ViSlamBackend::applyStrategy(size_t numKeyframes,
       keyFrameEliminated = true;
       if(maxCoObs == 0) {
         // handle weird case that might happen with (almost) no matches
+        if(isLoopClosing_ || isLoopClosureAvailable_) {
+          for(const auto & obs : realtimeGraph_.states_.at(minId).observations) {
+            touchedLandmarks_.insert(obs.second.landmarkId);
+          }
+        }
         realtimeGraph_.removeAllObservations(minId);
         // also manage the full graph, if possible
         if(isLoopClosing_ || isLoopClosureAvailable_) {
@@ -674,6 +679,11 @@ bool ViSlamBackend::applyStrategy(size_t numKeyframes,
       framesToConsider.insert(maxId);
       if(maxCoObs == 0) {
         // handle weird case that might happen with (almost) no matches
+        if(isLoopClosing_ || isLoopClosureAvailable_) {
+          for(const auto & obs : realtimeGraph_.states_.at(minId).observations) {
+            touchedLandmarks_.insert(obs.second.landmarkId);
+          }
+        }
         realtimeGraph_.removeAllObservations(minId);
         // also manage the full graph, if possible
         if(isLoopClosing_ || isLoopClosureAvailable_) {
