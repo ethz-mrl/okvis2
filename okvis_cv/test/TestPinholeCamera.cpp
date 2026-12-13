@@ -254,3 +254,33 @@ TEST(PinholeCamera, projectWithExternalParameters)
     }
   }
 }
+
+TEST(RadialTangentialDistortion8, undistortReportsFailureWhereDistortionFoldsBack)
+{
+  // r_d = r*(1 - 0.5*r^2) peaks at r_d = 0.544 (r = 0.816) and folds back beyond.
+  const okvis::cameras::RadialTangentialDistortion8 distortion(-0.5, 0, 0, 0, 0, 0, 0, 0);
+
+  // Just past the fold there is no solution, but an intermediate iterate comes close.
+  Eigen::Vector2d undistorted;
+  Eigen::Matrix2d J;
+  EXPECT_FALSE(distortion.undistort(Eigen::Vector2d(0.55, 0.0), &undistorted));
+  EXPECT_FALSE(distortion.undistort(Eigen::Vector2d(0.55, 0.0), &undistorted, &J));
+
+  EXPECT_TRUE(distortion.undistort(Eigen::Vector2d(0.3, 0.0), &undistorted, &J));
+  Eigen::Vector2d redistorted;
+  ASSERT_TRUE(distortion.distort(undistorted, &redistorted));
+  EXPECT_LT((redistorted - Eigen::Vector2d(0.3, 0.0)).norm(), 1e-6);
+
+  // Whenever undistortion reports success, the result must distort back to the input.
+  for (int i = 0; i <= 120; ++i) {
+    for (int a = 0; a < 8; ++a) {
+      const double radius = 0.01 * i;
+      const double angle = 0.25 * M_PI * a + 0.1;
+      const Eigen::Vector2d distorted(radius * cos(angle), radius * sin(angle));
+      if (distortion.undistort(distorted, &undistorted, &J)) {
+        ASSERT_TRUE(distortion.distort(undistorted, &redistorted));
+        EXPECT_LT((redistorted - distorted).norm(), 0.01) << "radius " << radius;
+      }
+    }
+  }
+}
