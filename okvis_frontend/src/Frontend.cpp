@@ -2513,7 +2513,7 @@ bool Frontend::runRansac3d2d(
     estimator, nCameraSystem, currentFrame);
 
   size_t numCorrespondences = adapter.getNumberCorrespondences();
-  if (numCorrespondences < 10) return int(numCorrespondences);
+  if (numCorrespondences < 10) return false;
 
   // create a RelativePoseSac problem and RANSAC
   typedef opengv::sac_problems::absolute_pose::FrameAbsolutePoseSacProblem<
