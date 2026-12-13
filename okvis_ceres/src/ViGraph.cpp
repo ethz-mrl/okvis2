@@ -884,11 +884,11 @@ void ViGraph::updateLandmarks()
           }
         }
 
-        if (err_norm < best_err && pos_Ci.norm() > 0.0001) {
+        if (err_norm < best_err && pos_Ci.head<3>().norm() > 0.0001) {
           // remember best fit
           // if it was far away, leave it far away; but make sure it's in front
           // of the camera and at least at 10 cm...
-          const double dist = std::max(0.1, pos_Ci.norm());
+          const double dist = std::max(0.1, pos_Ci.head<3>().norm());
           best_pos.head<3>() = T_WCi.r() + dist * dir_W;
           best_pos[3] = 1.0;
           best_err = err_norm;
