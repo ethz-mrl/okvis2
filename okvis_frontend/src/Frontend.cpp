@@ -1376,6 +1376,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
   std::vector<cv::Mat> descriptorPool(params.nCameraSystem.numCameras());
   kinematics::Transformation T_WS1 = estimator.pose(StateId(currentFrameId));
   double reprErr = 0.0;
+  size_t reprErrCount = 0;
   for (size_t im = 0; im < params.nCameraSystem.numCameras(); ++im) {
 
     // the current frame to match
@@ -1580,6 +1581,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
       threads[t]->join();
       delete threads[t];
       reprErr += reprErrors[t];
+      reprErrCount += ctrs[t];
     }
     matchThreadsTimer.stop();
 
@@ -1612,7 +1614,7 @@ int Frontend::matchToMap(Estimator &estimator, const okvis::ViParameters& params
     //cv::imwrite("dbg" + std::to_string(im)+".jpg", dbg);
   }
   //OKVIS_ASSERT_TRUE(Exception, estimator.areLandmarksInFrontOfCameras(), "before ransac")
-  reprErr /= double(params.frontend.num_matching_threads * params.nCameraSystem.numCameras());
+  reprErr = reprErrCount > 0 ? reprErr / double(reprErrCount) : 0.0;
 
   // remove outliers -- initialise pose only without IMU or when matching with large repr. err.
   MultiFramePtr multiFrame = estimator.multiFrame(StateId(currentFrameId));
@@ -1880,7 +1882,6 @@ void Frontend::matchToMapByThread(
       }
     }
   }
-  reprErrors[threadIdx] /= double(ctrs[threadIdx]);
 }
 
 // Match a new multiframe to existing keyframes:
