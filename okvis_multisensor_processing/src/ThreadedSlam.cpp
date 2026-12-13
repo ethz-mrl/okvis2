@@ -575,17 +575,24 @@ bool ThreadedSlam::processFrame() {
                                  parameters_.estimator.full_graph_num_threads, false);
   }
 
+  // The loop-closing flag must be set before the realtime thread starts: otherwise it can take
+  // the normal-mode branches and edit fullGraph_ while the full-graph solve is already running.
+  const bool startFullGraphOptimisation = estimator_.needsFullGraphOptimisation();
+  if(startFullGraphOptimisation) {
+    if(fullGraphOptimisationThread_.joinable()) {
+      fullGraphOptimisationThread_.join();
+    }
+    estimator_.beginFullGraphOptimisation();
+  }
+
   optimisationThread_ = std::thread(&ThreadedSlam::optimisePublishMarginalise,
                                     this, multiFrame, gyr);
 
   // kick off posegraph optimisation, if needed, too...
-  if(estimator_.needsFullGraphOptimisation()) {
-    if(fullGraphOptimisationThread_.joinable()) {
-      fullGraphOptimisationThread_.join();
-    }
+  if(startFullGraphOptimisation) {
     // hack: call full graph optimisation
     fullGraphOptimisationThread_ = std::thread(
-          &ViSlamBackend::optimiseFullGraph, &estimator_,
+          &ViSlamBackend::runFullGraphOptimisation, &estimator_,
           parameters_.estimator.full_graph_iterations,
           std::ref(posegraphOptimisationSummary_),
           parameters_.estimator.full_graph_num_threads, false);

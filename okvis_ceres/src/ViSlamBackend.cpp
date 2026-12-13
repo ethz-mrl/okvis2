@@ -1815,9 +1815,21 @@ int ViSlamBackend::mergeLandmarks(std::vector<LandmarkId> fromIds, std::vector<L
 void ViSlamBackend::optimiseFullGraph(int numIter, ::ceres::Solver::Summary &summary,
                                       int numThreads, bool verbose)
 {
+  beginFullGraphOptimisation();
+  runFullGraphOptimisation(numIter, summary, numThreads, verbose);
+}
+
+void ViSlamBackend::beginFullGraphOptimisation()
+{
   OKVIS_ASSERT_TRUE(Exception, !isLoopClosing_, "can't optimise posegraph; already loop-closing")
   needsFullGraphOptimisation_ = false;
   isLoopClosing_ = true;
+}
+
+void ViSlamBackend::runFullGraphOptimisation(int numIter, ::ceres::Solver::Summary &summary,
+                                             int numThreads, bool verbose)
+{
+  OKVIS_ASSERT_TRUE(Exception, isLoopClosing_, "beginFullGraphOptimisation() not called")
   if(!fullGraphRelativePoseConstraints_.empty()) {
     kinematics::Transformation T_SS_measured;
     StateId pose_i, pose_j;

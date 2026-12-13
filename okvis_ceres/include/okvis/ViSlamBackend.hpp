@@ -558,6 +558,20 @@ class ViSlamBackend //: public VioBackendInterface
   void optimiseFullGraph(int numIter, ::ceres::Solver::Summary &summary,
                          int numThreads = 1, bool verbose = false);
 
+  /// \brief Mark a full graph optimisation as running. Call before starting any thread that
+  ///        reads the loop-closing state, then call runFullGraphOptimisation().
+  void beginFullGraphOptimisation();
+
+  /**
+   * @brief Run the full graph optimisation started with beginFullGraphOptimisation().
+   * @param[in] numIter Maximum number of iterations.
+   * @param[out] summary Get optimisation summary back.
+   * @param[in] numThreads Number of threads.
+   * @param[in] verbose Print out optimization progress and result, if true.
+   */
+  void runFullGraphOptimisation(int numIter, ::ceres::Solver::Summary &summary,
+                                int numThreads = 1, bool verbose = false);
+
   /// \brief Performs a final Bundle Adjustment.
   /// \param numIter Number of iterations.
   /// \param summary Ceres summary.
