@@ -1531,7 +1531,7 @@ bool ViSlamBackend::synchroniseRealtimeAndFullGraph(std::vector<StateId> &update
       const Eigen::Vector3d v_S =
           realtimeGraph_.states_.at(oldFrameId).pose->estimate().inverse().C()
           *speedAndBias_old.head<3>();
-      speedAndBias.head<3>() = T_WS.C()*v_S;
+      speedAndBias.head<3>() = fullGraph_.states_.at(oldFrameId).pose->estimate().C()*v_S;
     }
     fullGraph_.setPose(addState.id, T_WS);
     fullGraph_.setSpeedAndBias(addState.id, speedAndBias);
