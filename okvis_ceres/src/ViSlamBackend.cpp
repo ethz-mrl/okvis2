@@ -1546,22 +1546,7 @@ bool ViSlamBackend::synchroniseRealtimeAndFullGraph(std::vector<StateId> &update
   }
   eliminateStates_.clear();
 
-  for(const auto& eliminateState : eliminateStates_) {
-    const auto iter = fullGraph_.states_.find(eliminateState.second);
-    if(iter != fullGraph_.states_.end()) {
-      if(iter->second.previousImuLink.errorTerm) {
-        if (fullGraph_.imuParametersVec_.at(0).use) {
-          std::static_pointer_cast<ceres::ImuError>(iter->second.previousImuLink.errorTerm)
-            ->syncFrom(*std::static_pointer_cast<ceres::ImuError>(
-              realtimeGraph_.states_.at(eliminateState.second).previousImuLink.errorTerm));
-        } else {
-          std::static_pointer_cast<ceres::PseudoImuError>(iter->second.previousImuLink.errorTerm)
-          ->syncFrom(*std::static_pointer_cast<ceres::PseudoImuError>(
-            realtimeGraph_.states_.at(eliminateState.second).previousImuLink.errorTerm));
-        }
-      }
-    }
-  }
+  // The full graph's IMU terms (including the ones merged above) are copied to the realtime graph.
   for(auto riter = fullGraph_.states_.crbegin(); riter != fullGraph_.states_.crend(); ++riter) {
     if(riter->second.pose->fixed() && riter->second.speedAndBias->fixed()
          && realtimeGraph_.states_.at(riter->first).pose->fixed()
