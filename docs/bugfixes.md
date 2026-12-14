@@ -113,6 +113,14 @@ The OKVIS2 paper ([arXiv:2202.09199](https://arxiv.org/abs/2202.09199), Section 
 
 Upstream re-integrates an IMU term after a bias change only if it holds fewer than 50 samples; longer terms use the first-order bias correction, and the final batch optimisation re-integrates everything. Re-integrating every term whenever the bias moved was tried and reverted. The paper (Section V-B) adopts Forster-style pre-integration precisely to keep "evaluation tractable for any number of IMU samples", so the gate is a deliberate cost trade-off, not a bug. On Monado it cost 3–5% runtime with no measurable accuracy change.
 
+Pistol Whip, reproducible mode, after both reverts:
+
+| | RT ATE | Final ATE | Final RPE per metre |
+|---|---|---|---|
+| First round | 2.00 cm | 1.65 cm | 1.45 cm |
+| Second round, halving reverted | 2.07 cm | 1.75 cm | 1.56 cm |
+| Final: halving and re-integration reverted | 1.83 cm | 1.55 cm | 1.47 cm |
+
 ## Not fixed
 
 Driver-side issues from the audit and two speculative items (S3, S4) are out of scope.
