@@ -346,7 +346,6 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
   cameras::NCameraSystem::DistortionType distortionType = params.nCameraSystem.distortionType(0);
   std::map<LandmarkId, std::vector<const uchar *>> descriptors;
   AlignedMap<LandmarkId, Eigen::Vector4d> landmarks;
-  int ctr = 0;
   opengv::absolute_pose::LoopclosureNoncentralAbsoluteAdapter::Points points;
   std::map<KeypointIdentifier, uint64_t> matches;
 
@@ -392,7 +391,8 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
     }
   }
 
-  // match
+  // match; a keypoint can be the closest match of several landmarks, so keep the closest landmark
+  std::map<KeypointIdentifier, std::pair<uint32_t, LandmarkId>> bestMatches;
   for (auto iter = landmarks.begin(); iter != landmarks.end(); ++iter) {
     for (size_t im = 0; im < params.nCameraSystem.numCameras(); ++im) {
        if(framesInOut->numKeypoints(im) == 0) {
@@ -407,13 +407,19 @@ bool Frontend::verifyRecognisedPlace(const Estimator &estimator,
       }
       // now get best match
       if (distMin < briskMatchingThreshold_) {
-        ctr++;
         const KeypointIdentifier kid(framesInOut->id(), im, kMin);
-        points[iter->first.value()] = iter->second;
-        matches[kid] = iter->first.value();
+        auto best = bestMatches.find(kid);
+        if (best == bestMatches.end() || distMin < best->second.first) {
+          bestMatches[kid] = std::make_pair(distMin, iter->first);
+        }
       }
     }
   }
+  for (const auto & match : bestMatches) {
+    points[match.second.second.value()] = landmarks.at(match.second.second);
+    matches[match.first] = match.second.second.value();
+  }
+  const int ctr = int(matches.size());
 
   loopClosureDescriptorMatchingTimer.stop();
 
