@@ -2586,7 +2586,8 @@ double ViSlamBackend::overlapFraction(
     for (const cv::Mat & matches : matchesImg) {
       if (!matches.empty()) intersectionCount += cv::countNonZero(matches);
     }
-    overlap[f] = double(intersectionCount)/double(detectionArea(frames[f]));
+    const int area = detectionArea(frames[f]);
+    overlap[f] = area > 0 ? double(intersectionCount)/double(area) : 0.0;
   }
 
   return std::min(overlap[0], overlap[1]);
