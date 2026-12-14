@@ -75,6 +75,31 @@ Accuracy is the same within noise. The hand-puncher sequences fail for both buil
 
 Fewer loop closures do not cost accuracy here, on a clip that revisits the same places many times.
 
+## Second round (final audit)
+
+| Fix | Where |
+|---|---|
+| Live IMU propagator interpolated the end sample at the wrong time within one IMU interval (same as #22) | `Propagator::appendTo` |
+| `ImuError::append` compared its iterator against another deque's `end()` | `ImuError.cpp` |
+| Observations kept in an active keyframe and cloned into a pose-graph edge counted twice; now halved, merged back on expansion, synced to the full graph | `ViGraphEstimator`, `ViSlamBackend` |
+| RadialTangential and Equidistant `undistort` latched success (same as #9) | camera models |
+| `backProject` built its Jacobian from uninitialised memory on failure | `PinholeCamera.hpp` |
+| A keypoint matched by several landmarks counted once per landmark in loop-closure verification | `verifyRecognisedPlace` |
+| `n0_W + n0_W` typo in the divergent-ray check | `matchToMapByThreadUnitialised` |
+| First-frame race: each camera thread set up every camera's extractor | `detectAndDescribe` |
+| NaN overlap for frames with no detections | `overlapFraction` |
+
+Short production clip (13 min, 3641 frames), against the first round:
+
+| | First round | Second round |
+|---|---|---|
+| Wall time, normal mode | 12:07 | 11:34 |
+| Loop closures added, normal / reproducible | 485 / 475 | 448 / 370 |
+| Final trajectory, mean / max difference, reproducible | | 0.62 / 1.16 cm |
+| Same, against the code before any fix | 0.58 / 0.94 cm | 0.34 / 0.83 cm |
+
+The clip has no ground truth; the trajectory moves by less than run-to-run noise in normal mode (about 1 cm). Fewer loop closures come from the stricter match count.
+
 ## Not fixed
 
 Driver-side issues from the audit and two speculative items (S3, S4) are out of scope.
