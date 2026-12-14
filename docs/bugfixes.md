@@ -20,7 +20,6 @@ Every fix is applied unconditionally, as its own commit, and was built, unit-tes
 | | Landmark IDs are never reused. |
 | | An eliminated non-keyframe stores its own velocity, not the keyframe's. |
 | IMU | Appended IMU segments are integrated at the term's linearisation point, as the bias correction assumes. |
-| | Terms are re-integrated whenever the bias has moved. Previously only terms with fewer than 50 samples were, which at 200 Hz and above is almost none. |
 | | End-point interpolation is correct when both ends fall inside one IMU interval (upstream PR #26). Defensive; production does not reach it. |
 | Frontend | The map-matching reprojection error is averaged over matches. A thread with no matches made it NaN, which disabled the large-error RANSAC check. |
 | | `runRansac3d2d` returns failure for fewer than 10 correspondences; it returned `int(n)`, i.e. true. |
@@ -63,7 +62,7 @@ Same headless runner and config as in speedups.md. One run per build; the four s
 
 \*Excluding the 10.6 cm one-off noted in speedups.md.
 
-Accuracy is the same within noise. The hand-puncher sequences fail for both builds; MIO02 is somewhat worse with the fixes, but per-metre error (RPE) is unchanged. Most sequences run 3–5% slower: the IMU re-integration fix costs this at 1000 Hz, where keyframe-to-keyframe terms hold thousands of samples (MIO05: 191–195 s without it, 202 s with it). Thrill of the Fight, the longest sequence, is 10% faster from the loop-closure filtering.
+Accuracy is the same within noise. The hand-puncher sequences fail for both builds; MIO02 is somewhat worse with the fixes, but per-metre error (RPE) is unchanged. Most sequences run 3–5% slower: re-integrating every IMU term whenever the bias moved costs this at 1000 Hz, where keyframe-to-keyframe terms hold thousands of samples (MIO05: 191–195 s without it, 202 s with it). That change has since been reverted (see below). Thrill of the Fight, the longest sequence, is 10% faster from the loop-closure filtering.
 
 ### Long run (4× Thrill of the Fight, 23.6 min)
 
@@ -109,6 +108,10 @@ The OKVIS2 paper ([arXiv:2202.09199](https://arxiv.org/abs/2202.09199), Section 
 |---|---|---|---|
 | Duplicated, as in the paper (kept) | 2.07 cm | 1.75 cm | 1.56 cm |
 | Halved (reverted) | 2.02 cm | 1.67 cm | 1.81 cm |
+
+### IMU re-integration gate: kept as designed
+
+Upstream re-integrates an IMU term after a bias change only if it holds fewer than 50 samples; longer terms use the first-order bias correction, and the final batch optimisation re-integrates everything. Re-integrating every term whenever the bias moved was tried and reverted. The paper (Section V-B) adopts Forster-style pre-integration precisely to keep "evaluation tractable for any number of IMU samples", so the gate is a deliberate cost trade-off, not a bug. On Monado it cost 3–5% runtime with no measurable accuracy change.
 
 ## Not fixed
 
