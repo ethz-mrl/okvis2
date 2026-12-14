@@ -155,14 +155,12 @@ class ViGraphEstimator : public ViGraph
   /// \param createdPoseGraphEdges The links created.
   /// \param removedTwoPoseErrors The previously existing links that were removed in the process.
   /// \param removedObservations These observations were removed in the process.
-  /// \param reweightedObservations These kept observations had their information changed.
   /// \return True on success.
   bool convertToPoseGraphMst(
       const std::set<StateId>& states, const std::set<StateId> &statesToConsider,
       std::vector<PoseGraphEdge>* createdPoseGraphEdges = nullptr,
       std::vector<std::pair<StateId, StateId> > *removedTwoPoseErrors = nullptr,
-      std::vector<KeypointIdentifier> *removedObservations = nullptr,
-      std::vector<KeypointIdentifier> *reweightedObservations = nullptr);
+      std::vector<KeypointIdentifier> *removedObservations = nullptr);
 
   /// \brief Get the full Maximum Spanning Tree (MST) pose graph from all observations present.
   /// \note This will not change the underlying graph. \todo Rewrite to be made const.
@@ -195,15 +193,12 @@ class ViGraphEstimator : public ViGraph
   /// \param createdLandmarks These landmarks were (re-)created in the process.
   /// \param connectedStates These states were originally connected to convertStateId.
   /// \param observations These observations were created.
-  /// \param reweightedObservations Existing observations whose duplicated information was
-  ///        merged back.
   /// \return The number of observations created.
   int convertToObservations(
       StateId convertStateId,
       std::set<LandmarkId> *createdLandmarks = nullptr,
       std::set<StateId> *connectedStates = nullptr,
-      std::vector<ceres::TwoPoseGraphError::Observation> *observations = nullptr,
-      std::vector<KeypointIdentifier> *reweightedObservations = nullptr);
+      std::vector<ceres::TwoPoseGraphError::Observation> *observations = nullptr);
 
   /// \brief Remove a specific speed and bias prior.
   /// \param stateId The one state from which to remove.

@@ -322,8 +322,7 @@ bool ViGraphEstimator::convertToPoseGraphMst(
     const std::set<StateId> & statesToConsider,
     std::vector<PoseGraphEdge> * createdPoseGraphEdges,
     std::vector<std::pair<StateId,StateId>> * removedTwoPoseErrors,
-    std::vector<KeypointIdentifier> * removedObservations,
-    std::vector<KeypointIdentifier> * reweightedObservations)
+    std::vector<KeypointIdentifier> * removedObservations)
 {
   // first build the MST
   buildMst(statesToConsider);
@@ -502,10 +501,7 @@ bool ViGraphEstimator::convertToPoseGraphMst(
         // half the information
         // (note that TwoPoseError::addObservation will clone this reprojection error)
         observation.second.errorTerm->setInformation(
-              0.5 * observation.second.errorTerm->information());
-        if(reweightedObservations) {
-          reweightedObservations->push_back(observation.first);
-        }
+              observation.second.errorTerm->information());
       }
       twoPoseLink.errorTerm->addObservation(
             observation.first, observation.second.errorTerm, cauchyLossFunctionPtr_.get(),
@@ -531,10 +527,7 @@ bool ViGraphEstimator::convertToPoseGraphMst(
         // half the information
         // (note that TwoPoseError::addObservation will clone this reprojection error)
         observation.second.errorTerm->setInformation(
-              0.5 * observation.second.errorTerm->information());
-        if(reweightedObservations) {
-          reweightedObservations->push_back(observation.first);
-        }
+              observation.second.errorTerm->information());
       }
       twoPoseLink.errorTerm->addObservation(
             observation.first, observation.second.errorTerm, cauchyLossFunctionPtr_.get(),
@@ -811,8 +804,7 @@ bool ViGraphEstimator::removeTwoPoseConstLink(StateId pose_i, StateId pose_j)
 int ViGraphEstimator::convertToObservations(
     StateId convertStateId, std::set<LandmarkId> *createdLandmarks,
     std::set<StateId> *connectedStates,
-    std::vector<ceres::TwoPoseGraphError::Observation> *allObservations,
-    std::vector<KeypointIdentifier> *reweightedObservations)
+    std::vector<ceres::TwoPoseGraphError::Observation> *allObservations)
 {
 
   // undo pose graph errors into observations
@@ -852,16 +844,8 @@ int ViGraphEstimator::convertToObservations(
       const ceres::TwoPoseGraphError::Observation & obs = observations.at(i);
 
       if(observations_.count(obs.keypointIdentifier)) {
-        // duplication: give back the information that was split off into the pose graph error.
+        // duplication. Just double existing information?
         /// \todo think about re-merging in case the landmark ID has been changed. Very rare though.
-        if(obs.isDuplication) {
-          const auto & errorTerm = observations_.at(obs.keypointIdentifier).errorTerm;
-          errorTerm->setInformation(
-                errorTerm->information() + obs.reprojectionError->information());
-          if(reweightedObservations) {
-            reweightedObservations->push_back(obs.keypointIdentifier);
-          }
-        }
         continue;
       }
 

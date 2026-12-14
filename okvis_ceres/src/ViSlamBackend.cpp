@@ -285,17 +285,6 @@ bool ViSlamBackend::removeObservation(StateId stateId, size_t camIdx,
   return success;
 }
 
-void ViSlamBackend::syncObservationInformation(const KeypointIdentifier & keypointId) {
-  const ViGraph::Observation & observation = realtimeGraph_.observations_.at(keypointId);
-  if(isLoopClosing_ || isLoopClosureAvailable_) {
-    touchedLandmarks_.insert(observation.landmarkId);
-    touchedStates_.insert(StateId(keypointId.frameId));
-  } else if(fullGraph_.observations_.count(keypointId)) {
-    fullGraph_.observations_.at(keypointId).errorTerm->setInformation(
-          observation.errorTerm->information());
-  }
-}
-
 bool ViSlamBackend::convertToPoseGraphMst(const std::set<StateId> & framesToConvert,
                                           const std::set<StateId> & framesToConsider,
                                           std::set<StateId> & affectedFrames) {
@@ -319,13 +308,9 @@ bool ViSlamBackend::convertToPoseGraphMst(const std::set<StateId> & framesToConv
   std::vector<ViGraphEstimator::PoseGraphEdge> poseGraphEdges;
   std::vector<std::pair<StateId,StateId>> removedTwoPoseErrors;
   std::vector<KeypointIdentifier> removedObservations;
-  std::vector<KeypointIdentifier> reweightedObservations;
   realtimeGraph_.convertToPoseGraphMst(
         framesToConvert, framesToConsider, &poseGraphEdges, &removedTwoPoseErrors,
-        &removedObservations, &reweightedObservations);
-  for(const auto & kid : reweightedObservations) {
-    syncObservationInformation(kid);
-  }
+        &removedObservations);
 
   // remember affected frames
   for (auto addedEdge : poseGraphEdges) {
@@ -386,12 +371,7 @@ int ViSlamBackend::expandKeyframe(StateId keyframe)
   std::set<LandmarkId> lms;
   std::set<StateId> cnncts;
   std::vector<ceres::TwoPoseGraphError::Observation> allObservations;
-  std::vector<KeypointIdentifier> reweightedObservations;
-  realtimeGraph_.convertToObservations(keyframe, &lms, &cnncts, &allObservations,
-                                       &reweightedObservations);
-  for(const auto & kid : reweightedObservations) {
-    syncObservationInformation(kid);
-  }
+  realtimeGraph_.convertToObservations(keyframe, &lms, &cnncts, &allObservations);
 
   // also manage the full graph, if possible
   if(isLoopClosing_ || isLoopClosureAvailable_) {
@@ -1401,13 +1381,8 @@ void ViSlamBackend::addLoopClosureFrame(StateId loopClosureFrameId,
   OKVIS_ASSERT_TRUE_DBG(Exception, auxiliaryStates_.at(loopClosureFrameId).isPoseGraphFrame,
                     "must be pose graph frame")
   std::vector<ceres::TwoPoseGraphError::Observation> allObservations;
-  std::vector<KeypointIdentifier> reweightedObservations;
   realtimeGraph_.convertToObservations(
-        loopClosureFrameId, &loopClosureLandmarks, &connectedStates, &allObservations,
-        &reweightedObservations);
-  for(const auto & kid : reweightedObservations) {
-    syncObservationInformation(kid);
-  }
+        loopClosureFrameId, &loopClosureLandmarks, &connectedStates, &allObservations);
   for(auto lm : loopClosureLandmarks) {
     const auto & landmark = realtimeGraph_.landmarks_.at(lm);
     if(!fullGraph_.landmarkExists(lm)) {

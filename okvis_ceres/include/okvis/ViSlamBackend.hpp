@@ -668,10 +668,6 @@ private:
     /// \return The number of frames re-activated.
     int expandKeyframe(StateId keyframe);
 
-    /// \brief Bring the full graph's copy of a realtime observation to the same information.
-    /// \param keypointId The observation.
-    void syncObservationInformation(const KeypointIdentifier & keypointId);
-
     /// \brief Delete place recognition frames with much overlap from database.
     /// \return Number of pruned frames.
     int prunePlaceRecognitionFrames();
