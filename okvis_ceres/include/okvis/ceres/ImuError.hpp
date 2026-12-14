@@ -147,6 +147,9 @@ class ImuError :
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   OKVIS_DEFINE_EXCEPTION(Exception,std::runtime_error)
 
+  /// \brief If switched to true, all error terms will be always re-doing propagation (very slow).
+  static std::atomic_bool redoPropagationAlways;
+
   /// \brief Default constructor -- assumes information recomputation.
   ImuError() = default;
 
