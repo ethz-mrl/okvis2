@@ -286,7 +286,12 @@ bool ViSlamBackend::removeObservation(StateId stateId, size_t camIdx,
 }
 
 void ViSlamBackend::syncObservationInformation(const KeypointIdentifier & keypointId) {
-  const ViGraph::Observation & observation = realtimeGraph_.observations_.at(keypointId);
+  // A conversion can reweight an observation and then remove it with a later edge.
+  const auto iter = realtimeGraph_.observations_.find(keypointId);
+  if(iter == realtimeGraph_.observations_.end()) {
+    return;
+  }
+  const ViGraph::Observation & observation = iter->second;
   if(isLoopClosing_ || isLoopClosureAvailable_) {
     touchedLandmarks_.insert(observation.landmarkId);
     touchedStates_.insert(StateId(keypointId.frameId));
