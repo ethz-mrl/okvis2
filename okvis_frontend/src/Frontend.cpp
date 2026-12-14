@@ -1975,7 +1975,7 @@ void Frontend::matchToMapByThreadUnitialised(
             if((n0_W.dot(n1_W) < cos6Sigma)) {
               continue; // not in epipolar plane
             }
-            if((e0_W.cross(e1_W)).dot((n0_W + n0_W).normalized())>0.0) {
+            if((e0_W.cross(e1_W)).dot((n0_W + n1_W).normalized())>0.0) {
               continue; // divergent rays
             }
           }
