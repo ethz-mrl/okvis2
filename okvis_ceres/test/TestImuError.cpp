@@ -58,6 +58,7 @@
 #include <okvis/ceres/PoseParameterBlock.hpp>
 #include <okvis/ceres/SpeedAndBiasParameterBlock.hpp>
 #include <okvis/ceres/PoseLocalParameterization.hpp>
+#include <okvis/ViInterface.hpp>
 #include <okvis/ceres/HomogeneousPointLocalParameterization.hpp>
 #include <okvis/ceres/HomogeneousPointParameterBlock.hpp>
 #include <okvis/kinematics/Transformation.hpp>
@@ -370,4 +371,22 @@ TEST(okvisTestSuite, ImuErrorWithinOneImuInterval) {
   appended.append(setup.expectedPose(1.003, 1.005), atRest, setup.imuMeasurements,
                   okvis::Time(1.007));
   EXPECT_LT(setup.residualNorm(appended, setup.expectedPose(1.003, 1.007), atRest), 1e-6);
+}
+
+TEST(okvisTestSuite, PropagatorWithinOneImuInterval) {
+  YawRampSetup setup;
+  const okvis::SpeedAndBias atRest = okvis::SpeedAndBias::Zero();
+  const okvis::kinematics::Transformation identity;
+  okvis::kinematics::Transformation T_WS;
+  okvis::SpeedAndBias speedAndBias;
+  Eigen::Vector3d omega_S;
+
+  okvis::Propagator propagator(okvis::Time(1.003));
+  for (const double t_e : {1.005, 1.007, 1.027}) {
+    ASSERT_TRUE(propagator.appendTo(setup.imuMeasurements, identity, atRest, okvis::Time(t_e)));
+    ASSERT_TRUE(propagator.getState(identity, atRest, T_WS, speedAndBias, omega_S));
+    EXPECT_NEAR(YawRampSetup::yaw(T_WS), setup.expectedYaw(1.003, t_e), 1e-12);
+    EXPECT_LT(T_WS.r().norm(), 1e-12);
+    EXPECT_LT(speedAndBias.head<3>().norm(), 1e-12);
+  }
 }

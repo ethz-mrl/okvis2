@@ -126,7 +126,7 @@ int ImuError::append(const okvis::kinematics::Transformation& /*T_WS*/,
 
     // time delta
     okvis::Time nexttime;
-    if ((it + 1) == imuMeasurements_.end()) {
+    if ((it + 1) == imuMeasurements.end()) {
       nexttime = t1_;
     } else
       nexttime = (it + 1)->timeStamp;
