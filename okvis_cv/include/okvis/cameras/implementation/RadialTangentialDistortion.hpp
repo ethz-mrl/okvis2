@@ -215,79 +215,63 @@ bool RadialTangentialDistortion::undistort(
     const Eigen::Vector2d & pointDistorted,
     Eigen::Vector2d * pointUndistorted) const
 {
-  // this is expensive: we solve with Gauss-Newton...
-  Eigen::Vector2d x_bar = pointDistorted; // initialise at distorted point
-  const int n = 5;  // just 5 iterations max.
-  Eigen::Matrix2d E;  // error Jacobian
-
-  bool success = false;
-  for (int i = 0; i < n; i++) {
-
-    Eigen::Vector2d x_tmp;
-
-    distort(x_bar, &x_tmp, &E);
-
-    Eigen::Vector2d e(pointDistorted - x_tmp);
-    Eigen::Matrix2d E2 = (E.transpose() * E);
-    Eigen::Vector2d du = E2.inverse() * E.transpose() * e;
-
-    x_bar += du;
-
-    const double chi2 = e.dot(e);
-    if (chi2 < 1e-6) {
-      success = true;
-    }
-    if (chi2 < 1e-15) {
-      success = true;
-      break;
-    }
-
-  }
-  *pointUndistorted = x_bar;
-
-  if(!success){
+  Eigen::Matrix2d E;
+  const bool success = undistortGaussNewton(pointDistorted, pointUndistorted, &E, 5, 1e-6);
+  if (!success) {
     std::cout<<"undistortion failed"<<std::endl;
   }
-
   return success;
 }
 bool RadialTangentialDistortion::undistort(
     const Eigen::Vector2d & pointDistorted, Eigen::Vector2d * pointUndistorted,
     Eigen::Matrix2d * pointJacobian) const
 {
-  // this is expensive: we solve with Gauss-Newton...
-  Eigen::Vector2d x_bar = pointDistorted; // initialise at distorted point
-  const int n = 5;  // just 5 iterations max.
-  Eigen::Matrix2d E;  // error Jacobian
-
-  bool success = false;
-  for (int i = 0; i < n; i++) {
-
-    Eigen::Vector2d x_tmp;
-
-    distort(x_bar, &x_tmp, &E);
-
-    Eigen::Vector2d e(pointDistorted - x_tmp);
-    Eigen::Vector2d dx = (E.transpose() * E).inverse() * E.transpose() * e;
-
-    x_bar += dx;
-
-    const double chi2 = e.dot(e);
-    if (chi2 < 1e-4) {
-      success = true;
-    }
-    if (chi2 < 1e-15) {
-      success = true;
-      break;
-    }
-
+  Eigen::Matrix2d E;
+  if (!undistortGaussNewton(pointDistorted, pointUndistorted, &E, 5, 1e-4)) {
+    return false;
   }
-  *pointUndistorted = x_bar;
-
   // the Jacobian of the inverse map is simply the inverse Jacobian.
   *pointJacobian = E.inverse();
+  return true;
+}
+bool RadialTangentialDistortion::undistortGaussNewton(
+    const Eigen::Vector2d & pointDistorted, Eigen::Vector2d * pointUndistorted,
+    Eigen::Matrix2d * distortionJacobian, int maxIterations, double maxChi2) const
+{
+  // this is expensive: we solve with Gauss-Newton...
+  Eigen::Vector2d x_bar = pointDistorted;  // initialise at distorted point
+  Eigen::Matrix2d & E = *distortionJacobian;  // error Jacobian
+  Eigen::Vector2d x_tmp;
 
-  return success;
+  *pointUndistorted = x_bar;
+  for (int i = 0; i < maxIterations; i++) {
+    if (!distort(x_bar, &x_tmp, &E)) {
+      return false;
+    }
+
+    Eigen::Vector2d e(pointDistorted - x_tmp);
+    Eigen::Matrix2d E2 = (E.transpose() * E);
+    // Where the distortion folds back, the step is undefined.
+    if (!(std::abs(E2.determinant()) > 1e-12)) {
+      return false;
+    }
+    Eigen::Vector2d du = E2.inverse() * E.transpose() * e;
+
+    x_bar += du;
+    *pointUndistorted = x_bar;
+
+    if (e.dot(e) < 1e-15) {
+      break;
+    }
+  }
+
+  // Success is judged at the returned point; an earlier iterate being close says nothing about
+  // where the iteration ended up.
+  if (!distort(x_bar, &x_tmp, &E)) {
+    return false;
+  }
+  const Eigen::Vector2d e(pointDistorted - x_tmp);
+  return e.dot(e) < maxChi2;
 }
 
 }  // namespace cameras

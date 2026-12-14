@@ -164,6 +164,18 @@ class EquidistantDistortion : public DistortionBase
   /// @}
 
  protected:
+  /// \brief Gauss-Newton inversion of distort().
+  /// @param[in]  pointDistorted      The distorted normalised (!) image point.
+  /// @param[out] pointUndistorted    The undistorted normalised (!) image point.
+  /// @param[out] distortionJacobian  The Jacobian of distort() at the returned point.
+  /// @param[in]  maxIterations       Maximum number of Gauss-Newton iterations.
+  /// @param[in]  maxChi2             Largest accepted squared residual at the returned point.
+  /// @return     True if the returned point distorts back to pointDistorted.
+  inline bool undistortGaussNewton(const Eigen::Vector2d & pointDistorted,
+                                   Eigen::Vector2d * pointUndistorted,
+                                   Eigen::Matrix2d * distortionJacobian,
+                                   int maxIterations, double maxChi2) const;
+
   Eigen::Matrix<double, NumDistortionIntrinsics, 1> parameters_;  ///< all distortion parameters
 
   double k1_;  ///< radial parameter 1
