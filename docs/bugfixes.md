@@ -81,7 +81,6 @@ Fewer loop closures do not cost accuracy here, on a clip that revisits the same 
 |---|---|
 | Live IMU propagator interpolated the end sample at the wrong time within one IMU interval (same as #22) | `Propagator::appendTo` |
 | `ImuError::append` compared its iterator against another deque's `end()` | `ImuError.cpp` |
-| Observations kept in an active keyframe and cloned into a pose-graph edge counted twice; now halved, merged back on expansion, synced to the full graph | `ViGraphEstimator`, `ViSlamBackend` |
 | RadialTangential and Equidistant `undistort` latched success (same as #9) | camera models |
 | `backProject` built its Jacobian from uninitialised memory on failure | `PinholeCamera.hpp` |
 | A keypoint matched by several landmarks counted once per landmark in loop-closure verification | `verifyRecognisedPlace` |
@@ -98,7 +97,18 @@ Short production clip (13 min, 3641 frames), against the first round:
 | Final trajectory, mean / max difference, reproducible | | 0.62 / 1.16 cm |
 | Same, against the code before any fix | 0.58 / 0.94 cm | 0.34 / 0.83 cm |
 
-The clip has no ground truth; the trajectory moves by less than run-to-run noise in normal mode (about 1 cm). Fewer loop closures come from the stricter match count.
+The clip has no ground truth; the trajectory moves by less than run-to-run noise in normal mode (about 1 cm). Fewer loop closures come from the stricter match count. These short-clip numbers were taken with the halving change described below, which has since been reverted.
+
+### Duplicated observation information: kept as designed
+
+Observations shared between a frame turned into a pose-graph node and a frame that stays active are used twice: once inside the new pose-graph edge and once as live reprojection errors. The code comments say this information is halved, but the code never does it. A fix that halved it (and merged it back when edges are expanded) was tried and reverted.
+
+The OKVIS2 paper ([arXiv:2202.09199](https://arxiv.org/abs/2202.09199), Section V-D.1) describes the duplication as deliberate: it "introduces an inconsistency by design", accepted because it still beats pose-graph edges with identity weights. It never mentions halving. On Pistol Whip in reproducible mode, halving left ATE unchanged and worsened drift:
+
+| | RT ATE | Final ATE | Final RPE per metre |
+|---|---|---|---|
+| Duplicated, as in the paper (kept) | 2.07 cm | 1.75 cm | 1.56 cm |
+| Halved (reverted) | 2.02 cm | 1.67 cm | 1.81 cm |
 
 ## Not fixed
 
