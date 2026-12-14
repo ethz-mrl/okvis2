@@ -293,19 +293,18 @@ bool Frontend::detectAndDescribe(size_t cameraIndex, std::shared_ptr<okvis::Mult
   // check there are no keypoints here
   OKVIS_ASSERT_TRUE(Exception, keypoints == nullptr, "external keypoints currently not supported")
 
-  // hack: also initialise those maps for camera-aware extraction
-  for (size_t i = 0; i < numCameras_; ++i) {
-    if(!std::static_pointer_cast<cv::BriskDescriptorExtractor>(
-         descriptorExtractors_.at(i))->isCameraAware()) {
-      cv::Mat rays;
-      cv::Mat imageJacobians;
-      bool success = frameOut->geometry(i)->getCameraAwarenessMaps(rays, imageJacobians);
-      OKVIS_ASSERT_TRUE(Exception, success, "camera awareness maps not initialised")
-      std::static_pointer_cast<cv::BriskDescriptorExtractor>(descriptorExtractors_.at(i))
-          ->setCameraProperties(
-            rays, imageJacobians, float(std::static_pointer_cast<const cameras::PinholeCameraBase>(
-              frameOut->geometry(i))->focalLengthU()));
-    }
+  // hack: also initialise those maps for camera-aware extraction.
+  // Only this camera's extractor: the other cameras are detected concurrently under their own lock.
+  if(!std::static_pointer_cast<cv::BriskDescriptorExtractor>(
+       descriptorExtractors_.at(cameraIndex))->isCameraAware()) {
+    cv::Mat rays;
+    cv::Mat imageJacobians;
+    bool success = frameOut->geometry(cameraIndex)->getCameraAwarenessMaps(rays, imageJacobians);
+    OKVIS_ASSERT_TRUE(Exception, success, "camera awareness maps not initialised")
+    std::static_pointer_cast<cv::BriskDescriptorExtractor>(descriptorExtractors_.at(cameraIndex))
+        ->setCameraProperties(
+          rays, imageJacobians, float(std::static_pointer_cast<const cameras::PinholeCameraBase>(
+            frameOut->geometry(cameraIndex))->focalLengthU()));
   }
 
   // ExtractionDirection == gravity direction in camera frame
