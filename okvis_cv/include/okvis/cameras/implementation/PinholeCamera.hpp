@@ -604,7 +604,7 @@ inline bool PinholeCamera<DISTORTION_T>::backProject(
 
   // undistort
   Eigen::Vector2d undistortedImagePoint;
-  Eigen::Matrix2d pointJacobianUndistortion;
+  Eigen::Matrix2d pointJacobianUndistortion = Eigen::Matrix2d::Zero();
   bool success = distortion_.undistort(imagePoint2, &undistortedImagePoint,
                                        &pointJacobianUndistortion);
 
