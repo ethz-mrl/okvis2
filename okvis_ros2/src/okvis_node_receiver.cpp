@@ -47,6 +47,7 @@
 
 #include <okvis/ros2/Publisher.hpp>
 #include "okvis/msg/update.hpp"
+#include "okvis/srv/send_update.hpp"
 
 #include <okvis/ThreadedSlam.hpp>
 #include <okvis/DatasetWriter.hpp>
@@ -59,8 +60,9 @@ class UpdateSubscriber
     {
       node_ = node;
       publisher_ = &publisher;
-      subscription_ = node_->create_subscription<okvis::msg::Update>(
-      "/okvis/okvis_update", 10, std::bind(&UpdateSubscriber::updateCallback, this, std::placeholders::_1));
+      service_ = node_->create_service<okvis::srv::SendUpdate>(
+      "/okvis/okvis_update", std::bind(&UpdateSubscriber::sendUpdateCallback, this,
+                                       std::placeholders::_1, std::placeholders::_2));
     }
 
   private:
@@ -94,8 +96,33 @@ class UpdateSubscriber
       }
     }
 
-    void updateCallback(const okvis::msg::Update::SharedPtr msg) const
+    /// \brief Service callback: processes updates exactly once and acknowledges them.
+    void sendUpdateCallback(const std::shared_ptr<okvis::srv::SendUpdate::Request> request,
+                            std::shared_ptr<okvis::srv::SendUpdate::Response> response)
     {
+      const uint64_t sequenceId = request->sequence_id;
+      // always acknowledge -- also re-sent updates (i.e. when our previous response was lost)
+      response->acknowledged_sequence_id = sequenceId;
+      if(hasLastSequenceId_ && sequenceId == lastSequenceId_) {
+        return; // already processed, don't process twice
+      }
+      // the sender sends strictly in order, so anything other than the next ID means that
+      // either we joined late, or the sender restarted, or it had to drop updates.
+      if(hasLastSequenceId_ && sequenceId != lastSequenceId_ + 1) {
+        LOG(WARNING) << "received update with sequence ID " << sequenceId << ", but expected "
+                     << lastSequenceId_ + 1 << " (sender restarted or dropped updates?)";
+      } else if(!hasLastSequenceId_ && sequenceId != 1) {
+        LOG(WARNING) << "first received update has sequence ID " << sequenceId
+                     << " -- earlier updates were missed";
+      }
+      lastSequenceId_ = sequenceId;
+      hasLastSequenceId_ = true;
+      updateCallback(request->update);
+    }
+
+    void updateCallback(const okvis::msg::Update & update) const
+    {
+      const okvis::msg::Update * msg = &update;
       okvis::State state;
       stateMsg2State(msg->state, state);
 
@@ -128,7 +155,9 @@ class UpdateSubscriber
     }
     std::shared_ptr<rclcpp::Node> node_; ///< The node handle.
     okvis::Publisher *publisher_; ///< The publisher.
-    rclcpp::Subscription<okvis::msg::Update>::SharedPtr subscription_;
+    rclcpp::Service<okvis::srv::SendUpdate>::SharedPtr service_; ///< The update service.
+    uint64_t lastSequenceId_ = 0; ///< Sequence ID of the last processed update.
+    bool hasLastSequenceId_ = false; ///< Has any update been processed yet?
 };
 
 std::atomic_bool shtdown; ///< Shutdown requested?

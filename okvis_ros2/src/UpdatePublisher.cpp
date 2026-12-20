@@ -70,7 +70,22 @@ void UpdatePublisher::setupNode(std::shared_ptr<rclcpp::Node> node)
   pubMesh_ = node_->create_publisher<visualization_msgs::msg::Marker>("okvis_mesh", 0 );
   pubPointsMatched_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>(
       "okvis_points_matched", 0 );
-  pubUpdate_ = node_->create_publisher<okvis::msg::Update>("okvis_update", 1);
+
+  // set up the client for reliably sending updates, spun by its own thread
+  node_->declare_parameter("update_ack_timeout", updateAckTimeout_);
+  node_->get_parameter("update_ack_timeout", updateAckTimeout_);
+  node_->declare_parameter("update_flush_timeout", updateFlushTimeout_);
+  node_->get_parameter("update_flush_timeout", updateFlushTimeout_);
+  int updateQueueMaxSize = int(updateQueueMaxSize_);
+  node_->declare_parameter("update_queue_max_size", updateQueueMaxSize);
+  node_->get_parameter("update_queue_max_size", updateQueueMaxSize);
+  updateQueueMaxSize_ = size_t(std::max(0, updateQueueMaxSize));
+  updateCallbackGroup_ = node_->create_callback_group(
+      rclcpp::CallbackGroupType::MutuallyExclusive, false);
+  updateClient_ = node_->create_client<okvis::srv::SendUpdate>(
+      "okvis_update", rclcpp::ServicesQoS(), updateCallbackGroup_);
+  updateExecutor_.add_callback_group(updateCallbackGroup_, node_->get_node_base_interface());
+  updateThread_ = std::thread(&UpdatePublisher::sendUpdatesLoop, this);
 
   // get the mesh, if there is one
   // where to get the mesh from
@@ -113,6 +128,93 @@ void UpdatePublisher::setupNode(std::shared_ptr<rclcpp::Node> node)
 
 UpdatePublisher::~UpdatePublisher()
 {
+  // stop the sender thread (it will still try sending what is left for a limited time)
+  updateShutdown_ = true;
+  updateQueueCondition_.notify_all();
+  if(updateThread_.joinable()) {
+    updateThread_.join();
+  }
+}
+
+void UpdatePublisher::sendUpdatesLoop()
+{
+  const auto ackTimeout = std::chrono::duration<double>(updateAckTimeout_);
+  std::chrono::steady_clock::time_point flushDeadline; // only valid once shutting down.
+  bool flushing = false;
+  auto lastWarning = std::chrono::steady_clock::now() - std::chrono::seconds(100);
+  while(rclcpp::ok()) {
+    // get the oldest non-acknowledged update -- leave it in the queue until acknowledged
+    okvis::srv::SendUpdate::Request::SharedPtr request;
+    size_t queueSize = 0;
+    {
+      std::unique_lock<std::mutex> lock(updateQueueMutex_);
+      updateQueueCondition_.wait_for(lock, std::chrono::milliseconds(100), [this]() {
+        return updateShutdown_ || !updateQueue_.empty();
+      });
+      if(!updateQueue_.empty()) {
+        request = updateQueue_.front();
+        queueSize = updateQueue_.size();
+      }
+    }
+
+    // shutdown handling: keep sending only for a limited time
+    if(updateShutdown_) {
+      if(!flushing) {
+        flushing = true;
+        flushDeadline = std::chrono::steady_clock::now()
+            + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(updateFlushTimeout_));
+      }
+      if(!request || std::chrono::steady_clock::now() > flushDeadline) {
+        break;
+      }
+    }
+    if(!request) {
+      continue;
+    }
+
+    // send and wait for the acknowledgement
+    bool acknowledged = false;
+    if(updateClient_->wait_for_service(std::chrono::milliseconds(100))) {
+      auto future = updateClient_->async_send_request(request);
+      const rclcpp::FutureReturnCode returnCode =
+          updateExecutor_.spin_until_future_complete(future, ackTimeout);
+      if(returnCode == rclcpp::FutureReturnCode::SUCCESS) {
+        const uint64_t acknowledgedId = future.get()->acknowledged_sequence_id;
+        if(acknowledgedId == request->sequence_id) {
+          acknowledged = true;
+        } else {
+          LOG(WARNING) << "update " << request->sequence_id
+                       << " acknowledged with wrong sequence ID " << acknowledgedId
+                       << " -- re-sending";
+        }
+      } else {
+        // timeout (or interrupted): forget about this attempt; it will be re-sent
+        updateClient_->remove_pending_request(future);
+      }
+    }
+
+    if(acknowledged) {
+      std::lock_guard<std::mutex> lock(updateQueueMutex_);
+      // note: the front could have been dropped in the meantime if the queue overflowed
+      if(!updateQueue_.empty() && updateQueue_.front()->sequence_id == request->sequence_id) {
+        updateQueue_.pop_front();
+      }
+    } else {
+      const auto now = std::chrono::steady_clock::now();
+      if(now - lastWarning > std::chrono::seconds(5)) {
+        lastWarning = now;
+        LOG(WARNING) << "update " << request->sequence_id << " not acknowledged (receiver not "
+                     << "running or connection lost?) -- will keep re-sending; "
+                     << queueSize << " update(s) queued";
+      }
+    }
+  }
+
+  std::lock_guard<std::mutex> lock(updateQueueMutex_);
+  if(!updateQueue_.empty()) {
+    LOG(WARNING) << updateQueue_.size() << " update(s) could not be sent before shutdown";
+  }
 }
 
 void UpdatePublisher::setBodyTransform(const okvis::kinematics::Transformation& T_BS) {
@@ -331,7 +433,8 @@ void UpdatePublisher::publishEstimatorUpdate(
   trackingStateMsg.current_keyframe_id = trackingState.currentKeyframeId.value(); // The ID of the current keyframe.
 
   // compose the overall message
-  okvis::msg::Update updateMsg;  // Update message.
+  auto updateRequest = std::make_shared<okvis::srv::SendUpdate::Request>();
+  okvis::msg::Update & updateMsg = updateRequest->update;  // Update message.
   updateMsg.state = stateMsg;
   updateMsg.tracking_state = trackingStateMsg;
   
@@ -357,8 +460,18 @@ void UpdatePublisher::publishEstimatorUpdate(
     updateMsg.landmarks.push_back(landmarkMsg);
   }
 
-  // and publish the update message
-  pubUpdate_->publish(updateMsg);
+  // and queue the update for reliable, in-order sending by the sender thread
+  {
+    std::lock_guard<std::mutex> lock(updateQueueMutex_);
+    updateRequest->sequence_id = ++updateSequenceId_;
+    updateQueue_.push_back(updateRequest);
+    if(updateQueueMaxSize_ > 0 && updateQueue_.size() > updateQueueMaxSize_) {
+      LOG_EVERY_N(WARNING, 100) << "update queue full (" << updateQueueMaxSize_
+                                << "): dropping oldest update(s)";
+      updateQueue_.pop_front();
+    }
+  }
+  updateQueueCondition_.notify_one();
   
   ////
 

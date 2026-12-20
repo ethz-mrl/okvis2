@@ -233,6 +233,7 @@ if(BUILD_ROS2)
     "okvis_ros2/msg/State.msg"
     "okvis_ros2/msg/TrackingState.msg"
     "okvis_ros2/msg/Update.msg"
+    "okvis_ros2/srv/SendUpdate.srv"
     DEPENDENCIES std_msgs geometry_msgs
   )
   rosidl_get_typesupport_target(OKVIS_MSGS_TYPESUPPORT_TARGET

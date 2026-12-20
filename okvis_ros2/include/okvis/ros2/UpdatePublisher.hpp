@@ -40,7 +40,12 @@
 #ifndef INCLUDE_OKVIS_ROS2_UPDATEPUBLISHER_HPP_
 #define INCLUDE_OKVIS_ROS2_UPDATEPUBLISHER_HPP_
 
+#include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <thread>
 
 #if __has_include(<cv_bridge/cv_bridge.hpp>) // requires GCC >= 5
 #include <cv_bridge/cv_bridge.hpp>
@@ -66,6 +71,7 @@
 #include <sensor_msgs/msg/imu.hpp>
 
 #include "okvis/msg/update.hpp"
+#include "okvis/srv/send_update.hpp"
 
 #include <okvis/ViInterface.hpp>
 #include <okvis/kinematics/Transformation.hpp>
@@ -184,7 +190,30 @@ class UpdatePublisher
   std::map<std::string, std::shared_ptr<image_transport::ImageTransport>> imagesTransport_;
   std::map<std::string, image_transport::Publisher> pubImages_; ///< Image publisher.
 
-  rclcpp::Publisher<okvis::msg::Update>::SharedPtr pubUpdate_; ///< The actual update publisher.
+  /// @}
+  /// @name Reliable sending of updates via service calls
+  /// @{
+
+  /// \brief Sender thread: sends queued updates in order, one at a time; an update is only
+  ///        removed from the queue once acknowledged by the receiver with its sequence ID --
+  ///        otherwise it is re-sent.
+  void sendUpdatesLoop();
+
+  /// \brief Callback group for the update client (spun by the sender thread only, so this works
+  ///        independently of whether/how the node is spun).
+  rclcpp::CallbackGroup::SharedPtr updateCallbackGroup_;
+  rclcpp::Client<okvis::srv::SendUpdate>::SharedPtr updateClient_; ///< The update client.
+  rclcpp::executors::SingleThreadedExecutor updateExecutor_; ///< Executor for the update client.
+  /// \brief Updates not yet acknowledged, in order of sequence ID.
+  std::deque<okvis::srv::SendUpdate::Request::SharedPtr> updateQueue_;
+  std::mutex updateQueueMutex_; ///< Lock for the update queue.
+  std::condition_variable updateQueueCondition_; ///< Signals new updates/shutdown.
+  uint64_t updateSequenceId_ = 0; ///< Sequence ID of the last queued update.
+  size_t updateQueueMaxSize_ = 10000; ///< Max. queue size: oldest dropped beyond (0: unlimited).
+  double updateAckTimeout_ = 2.0; ///< Timeout [s] to wait for acknowledgement before re-sending.
+  double updateFlushTimeout_ = 5.0; ///< Max. time [s] spent sending remaining updates at shutdown.
+  std::atomic_bool updateShutdown_{false}; ///< Shutdown of sender thread requested.
+  std::thread updateThread_; ///< The sender thread.
 
   /// @}
   /// @name To be published
