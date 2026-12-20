@@ -105,7 +105,7 @@ Visualization Manager:
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /okvis_node/okvis_odometry
+        Value: /okvis/okvis_odometry
       Value: true
     - Class: rviz_default_plugins/Axes
       Enabled: true
@@ -144,7 +144,7 @@ Visualization Manager:
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /okvis_node/okvis_points_matched
+        Value: /okvis/okvis_points_matched
       Use Fixed Frame: true
       Use rainbow: true
       Value: true

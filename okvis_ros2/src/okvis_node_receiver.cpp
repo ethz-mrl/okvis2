@@ -46,7 +46,7 @@
 #include <glog/logging.h>
 
 #include <okvis/ros2/Publisher.hpp>
-#include "okvis_interfaces/msg/update.hpp"
+#include "okvis/msg/update.hpp"
 
 #include <okvis/ThreadedSlam.hpp>
 #include <okvis/DatasetWriter.hpp>
@@ -59,12 +59,12 @@ class UpdateSubscriber
     {
       node_ = node;
       publisher_ = &publisher;
-      subscription_ = node_->create_subscription<okvis_interfaces::msg::Update>(
+      subscription_ = node_->create_subscription<okvis::msg::Update>(
       "/okvis/okvis_update", 10, std::bind(&UpdateSubscriber::updateCallback, this, std::placeholders::_1));
     }
 
   private:
-    void stateMsg2State(const okvis_interfaces::msg::State &stateMsg, okvis::State &state) const
+    void stateMsg2State(const okvis::msg::State &stateMsg, okvis::State &state) const
     {
       // state
       state.T_WS = okvis::kinematics::Transformation(
@@ -94,7 +94,7 @@ class UpdateSubscriber
       }
     }
 
-    void updateCallback(const okvis_interfaces::msg::Update::SharedPtr msg) const
+    void updateCallback(const okvis::msg::Update::SharedPtr msg) const
     {
       okvis::State state;
       stateMsg2State(msg->state, state);
@@ -128,7 +128,7 @@ class UpdateSubscriber
     }
     std::shared_ptr<rclcpp::Node> node_; ///< The node handle.
     okvis::Publisher *publisher_; ///< The publisher.
-    rclcpp::Subscription<okvis_interfaces::msg::Update>::SharedPtr subscription_;
+    rclcpp::Subscription<okvis::msg::Update>::SharedPtr subscription_;
 };
 
 std::atomic_bool shtdown; ///< Shutdown requested?

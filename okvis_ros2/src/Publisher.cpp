@@ -353,17 +353,21 @@ void Publisher::publishEstimatorUpdate(
     }
   }
   const uint64_t latestId = updatedStates->rbegin()->first.value();
-  while(id <= latestId) {
+  for(; id <= latestId; ++id) {
     uint64_t roundedId = (id/1000)*1000;
     if(path.id != int64_t(roundedId)) {
       pubPath_->publish(path); // first publish finished segment
       path.id = roundedId;
       // ..object ID useful in conjunction with namespace for manipulating&deleting the object later
-      geometry_msgs::msg::Point lastPoint =  path.points.back(); // save last point
-      path.points.clear(); // start new segment
-      path.points.push_back(lastPoint);
+      if(!path.points.empty()) {
+        geometry_msgs::msg::Point lastPoint =  path.points.back(); // save last point
+        path.points.clear(); // start new segment
+        path.points.push_back(lastPoint);
+      }
     }
     okvis::State state;
+    // note: states may be missing, e.g. when receiving updates remotely and having joined late
+    // or lost messages -- so just skip those.
     if(!trajectory_.getState(okvis::StateId(id), state)) continue;
     const okvis::kinematics::Transformation T_WB_p = state.T_WS * T_SB;
     const Eigen::Vector3d& r = T_WB_p.r();
@@ -372,7 +376,6 @@ void Publisher::publishEstimatorUpdate(
     point.y = r[1];
     point.z = r[2];
     path.points.push_back(point);
-    ++id;
   }
   pubPath_->publish(path); // publish last segment
 

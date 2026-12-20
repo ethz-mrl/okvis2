@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8...3.30)
-project(okvis VERSION 2.0.0 LANGUAGES CXX)
+project(okvis VERSION 2.0.0 LANGUAGES C CXX)
 
 # options for build configuration
 option (USE_SYSTEM_BRISK
@@ -222,7 +222,21 @@ if(BUILD_ROS2)
   FIND_PACKAGE(image_transport REQUIRED)
   FIND_PACKAGE(message_filters REQUIRED)
   FIND_PACKAGE(cv_bridge REQUIRED)
-  find_package(okvis_interfaces REQUIRED)
+  find_package(std_msgs REQUIRED)
+  find_package(geometry_msgs REQUIRED)
+  find_package(rosidl_default_generators REQUIRED)
+
+  # CUSTOM MESSAGES (generated as part of this package, i.e. okvis/msg/...)
+  rosidl_generate_interfaces(${PROJECT_NAME}
+    "okvis_ros2/msg/ImuCompact.msg"
+    "okvis_ros2/msg/Landmark.msg"
+    "okvis_ros2/msg/State.msg"
+    "okvis_ros2/msg/TrackingState.msg"
+    "okvis_ros2/msg/Update.msg"
+    DEPENDENCIES std_msgs geometry_msgs
+  )
+  rosidl_get_typesupport_target(OKVIS_MSGS_TYPESUPPORT_TARGET
+    ${PROJECT_NAME} rosidl_typesupport_cpp)
 
   # INCLUDES AND LIB DIRECTORIES
   INCLUDE_DIRECTORIES(${OpenCV_INCLUDE_DIRS})
@@ -254,6 +268,7 @@ if(BUILD_ROS2)
       ${GLOG_LIBRARIES}
       ${Boost_LIBRARIES} 
       ${PCL_LIBRARIES}
+      ${OKVIS_MSGS_TYPESUPPORT_TARGET}
   )
   target_compile_features(${LIB_NAME} PUBLIC cxx_std_${OKVIS_CXX_STANDARD})
   target_compile_options(${LIB_NAME}
@@ -288,7 +303,8 @@ if(BUILD_ROS2)
     image_transport
     tf2
     tf2_ros
-    okvis_interfaces
+    std_msgs
+    geometry_msgs
   )
 
   # EXPORT DEPENDENCIES
@@ -311,7 +327,8 @@ if(BUILD_ROS2)
     image_transport
     tf2
     tf2_ros
-    okvis_interfaces
+    std_msgs
+    geometry_msgs
   )
 
   install(TARGETS ${LIB_NAME} EXPORT okvisTargets

@@ -65,7 +65,7 @@
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 
-#include "okvis_interfaces/msg/update.hpp"
+#include "okvis/msg/update.hpp"
 
 #include <okvis/ViInterface.hpp>
 #include <okvis/kinematics/Transformation.hpp>
@@ -184,7 +184,7 @@ class UpdatePublisher
   std::map<std::string, std::shared_ptr<image_transport::ImageTransport>> imagesTransport_;
   std::map<std::string, image_transport::Publisher> pubImages_; ///< Image publisher.
 
-  rclcpp::Publisher<okvis_interfaces::msg::Update>::SharedPtr pubUpdate_; ///< The actual update publisher.
+  rclcpp::Publisher<okvis::msg::Update>::SharedPtr pubUpdate_; ///< The actual update publisher.
 
   /// @}
   /// @name To be published
