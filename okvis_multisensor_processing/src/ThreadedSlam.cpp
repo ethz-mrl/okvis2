@@ -713,9 +713,14 @@ void ThreadedSlam::optimisePublishMarginalise(MultiFramePtr multiFrame,
     }
     
     // now publish in separate thread. queue size 3 to ensure nothing ever lost.
-    const bool overrun = publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
-    if(overrun) {
-      LOG(ERROR) << "publication (full update) overrun: dropping";
+    if(blocking_) {
+      // in blocking (e.g. dataset) processing, never drop: wait for the publisher instead
+      publicationQueue_.PushBlockingIfFull(publicationData,3);
+    } else {
+      const bool overrun = publicationQueue_.PushNonBlockingDroppingIfFull(publicationData,3);
+      if(overrun) {
+        LOG(ERROR) << "publication (full update) overrun: dropping";
+      }
     }
     if(realtimePropagation_) {
       // pass on into IMU processing loop for realtime propagation later.
