@@ -40,6 +40,7 @@
 #include <execinfo.h>
 #include <Eigen/Core>
 #include <fstream>
+#include <thread>
 
 #include <boost/filesystem.hpp>
 
@@ -174,6 +175,7 @@ int main(int argc, char **argv)
   okvis::Time startTime = okvis::Time::now();
   datasetReader->startStreaming();
   int progress = 0;
+  bool finished = false;
   while (rclcpp::ok()) {
     rclcpp::spin_some(node);
 
@@ -186,16 +188,7 @@ int main(int argc, char **argv)
     if(!datasetReader->isStreaming()) {
       estimator.stopThreading();
       std::cout << "\rFinished!" << std::endl;
-      if(parameters.estimator.do_final_ba) {
-        LOG(INFO) << "final full BA...";
-        cv::Mat topView;
-        estimator.doFinalBa();
-      }
-      estimator.writeFinalTrajectoryCsv();
-      if(parameters.estimator.do_final_ba) {
-        estimator.saveMap();
-      }
-      LOG(INFO) <<"total processing time " << (okvis::Time::now() - startTime) << " s" << std::endl;
+      finished = true;
       break;
     }
 
@@ -213,5 +206,26 @@ int main(int argc, char **argv)
                 << std::flush;
     }
   }
+
+  if(!finished) {
+    // interrupted (e.g. Ctrl-C): stop the reader and the estimator. The reader may be
+    // blocked in a full estimator queue, which only stopThreading() releases, so stop
+    // both concurrently.
+    LOG(INFO) << "Interrupted, stopping...";
+    std::thread stopper([&datasetReader](){datasetReader->stopStreaming();});
+    estimator.stopThreading();
+    stopper.join();
+  }
+
+  // final BA and outputs
+  if(parameters.estimator.do_final_ba) {
+    LOG(INFO) << "final full BA...";
+    estimator.doFinalBa();
+  }
+  estimator.writeFinalTrajectoryCsv();
+  if(parameters.estimator.do_final_ba) {
+    estimator.saveMap();
+  }
+  LOG(INFO) <<"total processing time " << (okvis::Time::now() - startTime) << " s" << std::endl;
   return EXIT_SUCCESS;
 }
