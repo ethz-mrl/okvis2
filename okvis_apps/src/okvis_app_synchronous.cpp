@@ -71,18 +71,32 @@ int main(int argc, char **argv)
   FLAGS_stderrthreshold = 0;  // INFO: 0, WARNING: 1, ERROR: 2, FATAL: 3
   FLAGS_colorlogtostderr = 1;
 
-  if (argc != 3 && argc != 4) {
+  if (argc < 3 || argc > 5) {
     LOG(ERROR)<<
-    "Usage: ./" << argv[0] << " configuration-yaml-file dataset-folder [-rpg]/[-rgb]";
+    "Usage: ./" << argv[0] << " configuration-yaml-file dataset-folder [output-folder] [-rpg]/[-rgb]";
     return EXIT_FAILURE;
   }
 
   okvis::Duration deltaT(0.0);
   bool rpg = false;
-  if (argc == 4) {
-    if(strcmp(argv[3], "-rpg")==0) {
+  std::string savePath(argv[2]); // default: write outputs into the dataset folder
+  bool savePathSet = false;
+  for (int i = 3; i < argc; ++i) {
+    if(strcmp(argv[i], "-rpg")==0) {
       rpg = true;
+    } else if(strcmp(argv[i], "-rgb")==0) {
+      // accepted for compatibility, nothing to do here
+    } else if(argv[i][0] != '-' && !savePathSet) {
+      savePath = std::string(argv[i]);
+      savePathSet = true;
+    } else {
+      LOG(ERROR)<<
+      "Usage: ./" << argv[0] << " configuration-yaml-file dataset-folder [output-folder] [-rpg]/[-rgb]";
+      return EXIT_FAILURE;
     }
+  }
+  if(savePathSet && !boost::filesystem::exists(savePath)) {
+    boost::filesystem::create_directories(savePath);
   }
 
   // read configuration file
@@ -126,13 +140,13 @@ int main(int argc, char **argv)
     mode = mode+"-calib";
   }
 
-  okvis::TrajectoryOutput writer(path+"/okvis2-" + mode + "_trajectory.csv", false);
+  okvis::TrajectoryOutput writer(savePath+"/okvis2-" + mode + "_trajectory.csv", false);
   estimator.setOptimisedGraphCallback(
         std::bind(&okvis::TrajectoryOutput::processState, &writer,
                   std::placeholders::_1, std::placeholders::_2, std::placeholders::_3,
                   std::placeholders::_4));
-  estimator.setFinalTrajectoryCsvFile(path+"/okvis2-" + mode + "-final_trajectory.csv");
-  estimator.setMapCsvFile(path+"/okvis2-" + mode + "-final_map.csv");
+  estimator.setFinalTrajectoryCsvFile(savePath+"/okvis2-" + mode + "-final_trajectory.csv");
+  estimator.setMapCsvFile(savePath+"/okvis2-" + mode + "-final_map.csv");
 
   // connect reader to estimator
   datasetReader->setImuCallback(
@@ -169,6 +183,8 @@ int main(int argc, char **argv)
     if(!datasetReader->isStreaming()) {
       estimator.stopThreading();
       LOG(INFO) << "Finished!" << std::endl;
+      // trajectory before final BA
+      estimator.writeFinalTrajectoryCsv();
       if(parameters.estimator.do_final_ba) {
         LOG(INFO) << "final full BA...";
         cv::Mat topView;
@@ -176,12 +192,12 @@ int main(int argc, char **argv)
         writer.drawTopView(topView);
         if (!topView.empty()) {
           cv::imshow("OKVIS 2 Top View Final", topView);
-          cv::imwrite("okvis2_final_ba.png", topView);
+          cv::imwrite(savePath+"/okvis2_final_ba.png", topView);
         }
         cv::waitKey(1000);
-      }
-      estimator.writeFinalTrajectoryCsv();
-      if(parameters.estimator.do_final_ba) {
+        // trajectory after final BA
+        estimator.setFinalTrajectoryCsvFile(savePath+"/okvis2-" + mode + "-final-ba_trajectory.csv");
+        estimator.writeFinalTrajectoryCsv();
         estimator.saveMap();
       }
       LOG(INFO) <<"total processing time " << (okvis::Time::now() - startTime) << " s" << std::endl;
