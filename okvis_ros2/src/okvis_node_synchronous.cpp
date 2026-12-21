@@ -58,6 +58,7 @@
 #include <okvis/ros2/RosbagReader.hpp>
 #include <okvis/TrajectoryOutput.hpp>
 #include <okvis/ros2/Publisher.hpp>
+#include <okvis/ros2/Resources.hpp>
 
 /// \brief Main
 /// \param argc argc.
@@ -132,11 +133,8 @@ int main(int argc, char **argv)
   }
 
   // also check DBoW2 vocabulary
-  boost::filesystem::path executable(argv[0]);
-  std::string dBowVocDir = executable.remove_filename().string() + "/../../share/okvis/resources/";
-  std::ifstream infile(dBowVocDir+"/small_voc.yml.gz");
-  if(!infile.good()) {
-    LOG(ERROR)<<"DBoW2 vocaublary " << dBowVocDir << "/small_voc.yml.gz not found.";
+  std::string dBowVocDir;
+  if(!okvis::findDBowVocabularyDirectory(argv[0], dBowVocDir)) {
     return EXIT_FAILURE;
   }
 

@@ -224,6 +224,7 @@ if(BUILD_ROS2)
   FIND_PACKAGE(image_transport REQUIRED)
   FIND_PACKAGE(message_filters REQUIRED)
   FIND_PACKAGE(cv_bridge REQUIRED)
+  FIND_PACKAGE(ament_index_cpp REQUIRED)
 
   # INCLUDES AND LIB DIRECTORIES
   INCLUDE_DIRECTORIES(${OpenCV_INCLUDE_DIRS})
@@ -237,6 +238,7 @@ if(BUILD_ROS2)
     okvis_ros2/src/RosbagReader.cpp
     okvis_ros2/src/Publisher.cpp
     okvis_ros2/src/RePublisher.cpp
+    okvis_ros2/src/Resources.cpp
   )
   target_include_directories(${LIB_NAME}
     PUBLIC
@@ -286,6 +288,7 @@ if(BUILD_ROS2)
     image_transport
     tf2
     tf2_ros
+    ament_index_cpp
   )
 
   # EXPORT DEPENDENCIES
@@ -308,6 +311,7 @@ if(BUILD_ROS2)
     image_transport
     tf2
     tf2_ros
+    ament_index_cpp
   )
 
   install(TARGETS ${LIB_NAME} EXPORT okvisTargets
