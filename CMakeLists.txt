@@ -205,6 +205,7 @@ if(BUILD_ROS2)
   FIND_PACKAGE(visualization_msgs REQUIRED)
   FIND_PACKAGE(nav_msgs REQUIRED)
   find_package(Boost REQUIRED)
+  find_package(glog REQUIRED) # imported targets are directory-scoped: needed here for glog::glog
 
   find_package(PCL REQUIRED QUIET COMPONENTS common)
   include_directories(${PCL_INCLUDE_DIRS} include)
@@ -241,8 +242,6 @@ if(BUILD_ROS2)
     PUBLIC
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
       $<INSTALL_INTERFACE:include>
-    PRIVATE
-      ${GLOG_INCLUDE_DIRS}
   )
   target_link_libraries(${LIB_NAME}
       ${OpenCV_LIBS}
