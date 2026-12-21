@@ -34,7 +34,6 @@ target_include_directories(${LIB_NAME}
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
-    ${GLOG_INCLUDE_DIRS}
 )
 target_link_libraries(${LIB_NAME}
   glog::glog

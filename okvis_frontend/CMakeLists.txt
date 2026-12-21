@@ -38,7 +38,6 @@ target_include_directories(${LIB_NAME}
     $<INSTALL_INTERFACE:include>
   PRIVATE
     ${DBoW2_INCLUDE_DIRS}
-    ${GLOG_INCLUDE_DIRS}
     ${OPENGV_INCLUDE_DIRS}
     ${TORCH_INCLUDE_DIRS}
 )
