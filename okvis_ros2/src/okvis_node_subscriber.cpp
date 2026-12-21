@@ -74,6 +74,7 @@ int main(int argc, char **argv) {
 
   node->declare_parameter("config_filename", "");
   node->declare_parameter("imu_propagated_state_publishing_rate", 0.0);
+  node->declare_parameter("sync_threshold", 0.01); // [s] max. time difference of synced images
 
   node->get_parameter("config_filename", configFilename);
   if (configFilename.compare("")==0){
@@ -82,6 +83,8 @@ int main(int argc, char **argv) {
   }
   double imu_propagated_state_publishing_rate = 0.0;
   node->get_parameter("imu_propagated_state_publishing_rate", imu_propagated_state_publishing_rate);
+  double sync_threshold = 0.01;
+  node->get_parameter("sync_threshold", sync_threshold);
 
   // publisher
   okvis::Publisher publisher(node);
@@ -113,7 +116,7 @@ int main(int argc, char **argv) {
                   std::placeholders::_3, std::placeholders::_4));
 
   // subscriber
-  okvis::Subscriber subscriber(node, &estimator, &publisher, parameters);
+  okvis::Subscriber subscriber(node, &estimator, &publisher, parameters, sync_threshold);
 
   // require a special termination handler to properly close
   shtdown = false;

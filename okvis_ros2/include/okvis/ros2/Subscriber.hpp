@@ -89,10 +89,13 @@ class Subscriber
    * @param viInterfacePtr Pointer to the ViInterface.
    * @param publisher   Pointer to publisher
    * @param parameters  VI parameters.
+   * @param syncThreshold Max. time difference [s] between images of different cameras to be
+   *                      considered synchronous.
    */
   Subscriber(std::shared_ptr<rclcpp::Node> node, okvis::ViInterface* viInterfacePtr,
              okvis::Publisher* publisher,
-             const okvis::ViParameters& parameters);
+             const okvis::ViParameters& parameters,
+             double syncThreshold = 0.01);
 
   /// @brief Set the node handle. This sets up the callbacks. This is called in the constructor.
   void setNodeHandle(std::shared_ptr<rclcpp::Node> node);
@@ -125,6 +128,7 @@ class Subscriber
   okvis::ViInterface* viInterface_ = nullptr;   ///< The VioInterface. (E.g. ThreadedSlam).
   okvis::Publisher* publisher_ = nullptr;  ///< Publisher for IMU propagation.
   okvis::ViParameters parameters_;  ///< The parameters and settings.
+  double syncThreshold_ = 0.01; ///< Max. time difference [s] of synchronous images.
   
   std::mutex imagesReceived_mutex_; ///< Lock when accessing buffer.
   std::vector<std::map<uint64_t, cv::Mat>> imagesReceived_; ///< Images obtained&buffered (to sync).

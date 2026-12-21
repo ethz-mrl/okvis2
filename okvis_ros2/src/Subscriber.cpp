@@ -39,8 +39,7 @@
  
 #include <glog/logging.h>
 #include <okvis/ros2/Subscriber.hpp>
-
-#define OKVIS_THRESHOLD_SYNC 0.01 ///< Sync threshold in seconds.
+#include <sensor_msgs/image_encodings.hpp>
 
 /// \brief okvis Main namespace of this package.
 namespace okvis {
@@ -52,11 +51,13 @@ Subscriber::~Subscriber()
 Subscriber::Subscriber(std::shared_ptr<rclcpp::Node> node,
                        okvis::ViInterface* viInterface,
                        okvis::Publisher* publisher, 
-                       const okvis::ViParameters& parameters)
+                       const okvis::ViParameters& parameters,
+                       double syncThreshold)
 {
   viInterface_ = viInterface;
   publisher_ = publisher;
   parameters_ = parameters;
+  syncThreshold_ = syncThreshold;
   setNodeHandle(node);
 }
 
@@ -94,18 +95,31 @@ void Subscriber::shutdown() {
 void Subscriber::imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg,
                                unsigned int cameraIndex)
 {
-  const cv::Mat raw(msg->height, msg->width, CV_8UC1,
-                    const_cast<uint8_t*>(&msg->data[0]), msg->step);
-  cv::Mat filtered = raw.clone();
+  // decode according to the message encoding: grey cameras as MONO8, colour cameras as BGR8
+  // (as expected by ThreadedSlam)
+  const bool isColour = parameters_.nCameraSystem.cameraType(cameraIndex).isColour;
+  cv::Mat image;
+  try {
+    image = cv_bridge::toCvCopy(msg, isColour ? sensor_msgs::image_encodings::BGR8
+                                              : sensor_msgs::image_encodings::MONO8)->image;
+  } catch (const cv_bridge::Exception& e) {
+    LOG(ERROR) << "cv_bridge exception for camera " << cameraIndex << ": " << e.what();
+    return;
+  }
 
   // timestamp
   okvis::Time t(msg->header.stamp.sec, msg->header.stamp.nanosec);
 
-  // insert
-  imagesReceived_.at(cameraIndex)[t.toNSec()] = filtered;
-  
-  // try sync
+  // insert (under the lock: the buffer is also read and erased below)
   std::lock_guard<std::mutex> lock(time_mutex_);
+  imagesReceived_.at(cameraIndex)[t.toNSec()] = image;
+  if (imagesReceived_.at(cameraIndex).size() > 10) {
+    LOG_EVERY_N(WARNING, 30) << "Sync buffer size for camera " << cameraIndex << " is high: "
+                 << imagesReceived_.at(cameraIndex).size()
+                 << ". Images cannot be synchronised or processing lags behind.";
+  }
+
+  // try sync
   std::set<uint64_t> allTimes;
   const int numCameras = imagesReceived_.size();
   for(int i=0; i < numCameras; ++i) {
@@ -125,7 +139,7 @@ void Subscriber::imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr& ms
       for(const auto & entry : imagesReceived_.at(i)) {
         okvis::Time ti;
         ti.fromNSec(entry.first);
-        if(fabs((tcheck-ti).toSec()) < OKVIS_THRESHOLD_SYNC) {
+        if(fabs((tcheck-ti).toSec()) < syncThreshold_) {
           syncedTimes.at(i) = entry.first;
           images[i] = imagesReceived_.at(i).at(entry.first);
           syncedi = true;
