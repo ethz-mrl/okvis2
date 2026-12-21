@@ -211,7 +211,7 @@ bool ThreadedSlam::addImuMeasurement(const okvis::Time& stamp,
   imu_measurement.measurement.gyroscopes = omega;
   imu_measurement.timeStamp = stamp;
 
-  const int imuQueueSize = 500;
+  const int imuQueueSize = 5000; // large: in blocking mode, IMU may run well ahead of images
 
   if(realtimePropagation_) {
      imuMeasurementsReceivedPropagate_.PushNonBlockingDroppingIfFull(
