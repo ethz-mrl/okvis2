@@ -67,7 +67,8 @@ void RealsenseRgbd::processFrame(const rs2::frame &frame) {
     static unsigned long long lastFrameTimeMs = 0;
     const unsigned long long  frameTimeMs = fs.get_frame_number();
     if(frameTimeMs <= lastFrameTimeMs) {
-      LOG(WARNING)<< "RealSense duplicate frame time -- skip";
+      LOG(WARNING)<< "RealSense duplicate frame time -- skip: " << frameTimeMs << " <= "
+                  << lastFrameTimeMs;
       return;
     }
     lastFrameTimeMs = frameTimeMs;
@@ -75,6 +76,28 @@ void RealsenseRgbd::processFrame(const rs2::frame &frame) {
     // Process IR frames
     const auto ir0 = fs.get_infrared_frame(1);
     const auto ir1 = fs.get_infrared_frame(2);
+    const auto depth = fs.get_depth_frame();
+    // Decide once per frame whether the emitter is on, i.e. whether this is a depth frame (emitter
+    // on) or an IR frame (emitter off) -- from the IR frames' metadata if available, otherwise by
+    // alternating frames.
+    bool emitterOn = false;
+    if(supportsMetadata_ && ir0 && ir1) {
+      if(ir0.supports_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE)
+         && ir1.supports_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE)) {
+        const rs2_metadata_type emitterStatus0 =
+            ir0.get_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE);
+        const rs2_metadata_type emitterStatus1 =
+            ir1.get_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE);
+        emitterOn = (emitterStatus0 != 0 && emitterStatus1 != 0);
+      }
+    } else if(supportsMetadata_ && depth
+              && depth.supports_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE)) {
+      emitterOn = (depth.get_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE) != 0);
+    } else if(!supportsMetadata_) {
+      emitterOn = (ctr%2 == 1);
+      ctr++;
+    }
+
     if(ir0 && ir1 && imuStreamStarted_) {
     
       // unfortunately, we cannot do the following, as it resets the on-off option and won't turn on
@@ -101,28 +124,12 @@ void RealsenseRgbd::processFrame(const rs2::frame &frame) {
         supportsMetadata_ = false;
         return;
       }
-      bool emitter_status_0 = false;
-      bool emitter_status_1 = false;
-      if(supportsMetadata_) {
-        emitter_status_0 = ir0.get_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE);
-        emitter_status_1 = ir1.get_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE);
-      }
-
-      // Process IR or RGB frames, depending on the emitter status and frame number.
+      // Process IR frames only when the emitter is off.
       // todo:  RS2_FRAME_METADATA_SENSOR_TIMESTAMP does not work for global time???
-      if (supportsMetadata_ && !emitter_status_0 && !emitter_status_1) {
+      if (!emitterOn) {
         if(processIr_(fs, outFrame, timestamp)) {
           call = true;
         }
-      }
-      if(!supportsMetadata_) {
-        // just process every other frame
-        if(ctr%2==0) {
-          if(processIr_(fs, outFrame, timestamp)) {
-            call = true;
-          }
-        }
-        ctr++;
       }
     }
     
@@ -134,24 +141,13 @@ void RealsenseRgbd::processFrame(const rs2::frame &frame) {
     }
 
     // Process depth frame.
-    const auto depth = fs.get_depth_frame();
     if(depth && imuStreamStarted_) {
-      const bool supports_md = depth.supports_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE);
-      if(supports_md) {
-        const bool emitter_status = fs.get_frame_metadata(RS2_FRAME_METADATA_FRAME_EMITTER_MODE);
-        if(emitter_status) {
-          if(processDepth_(fs, outDepthFrame, timestamp)) {
-            call = true;
-          }
+      // Process depth frames only when the emitter is on (same decision as for the IR frames).
+      if(emitterOn) {
+        if(processDepth_(fs, outDepthFrame, timestamp)) {
+          call = true;
         }
-      } else {
-        if(ctr%2==1) {
-          if(processDepth_(fs, outDepthFrame, timestamp)) {
-            call = true;
-          }
-        }
-        ctr++;
-      } 
+      }
     }
 
     // callback!
