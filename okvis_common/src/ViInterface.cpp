@@ -214,19 +214,32 @@ bool Trajectory::getState(const Time & timestamp, State& state) {
     if(!found) {
       // do the propagation...
       // (smartly keep propagating doesn't seem to help with speed)
-      Propagator propagator(state0.timestamp);
-      propagator.appendTo(state1.previousImuMeasurements,
-                          T_WS_0, speedAndBias_0, timestamp);
-      propagator.getState(T_WS_0, speedAndBias_0,
-                          T_WS_1, speedAndBias_1, state.omega_S);
-
-      // cache...!
-      if(propagators_iter == propagatorsByKeyframeIdAndEndTimeUs_.end()) {
-        propagatorsByKeyframeIdAndEndTimeUs_[iter->second]
-            .emplace(timestampUs, propagator);
+      if(state1.previousImuMeasurements.empty()) {
+        // no IMU data: interpolate between the bracketing states
+        const double dt = (state1.timestamp - state0.timestamp).toSec();
+        const double alpha = dt > 0.0 ? (timestamp - state0.timestamp).toSec() / dt : 0.0;
+        const Eigen::Vector3d r = (1.0 - alpha) * state0.T_WS.r() + alpha * state1.T_WS.r();
+        const Eigen::Quaterniond q = state0.T_WS.q().slerp(alpha, state1.T_WS.q());
+        T_WS_1 = kinematics::Transformation(r, q.normalized());
+        speedAndBias_1.head<3>() = (1.0 - alpha) * state0.v_W + alpha * state1.v_W;
+        speedAndBias_1.segment<3>(3) = (1.0 - alpha) * state0.b_g + alpha * state1.b_g;
+        speedAndBias_1.tail<3>() = (1.0 - alpha) * state0.b_a + alpha * state1.b_a;
+        state.omega_S = (1.0 - alpha) * state0.omega_S + alpha * state1.omega_S;
       } else {
-        propagatorsByKeyframeIdAndEndTimeUs_.at(iter->second)
-            .emplace(timestampUs, propagator);
+        Propagator propagator(state0.timestamp);
+        propagator.appendTo(state1.previousImuMeasurements,
+                            T_WS_0, speedAndBias_0, timestamp);
+        propagator.getState(T_WS_0, speedAndBias_0,
+                            T_WS_1, speedAndBias_1, state.omega_S);
+
+        // cache...!
+        if(propagators_iter == propagatorsByKeyframeIdAndEndTimeUs_.end()) {
+          propagatorsByKeyframeIdAndEndTimeUs_[iter->second]
+              .emplace(timestampUs, propagator);
+        } else {
+          propagatorsByKeyframeIdAndEndTimeUs_.at(iter->second)
+              .emplace(timestampUs, propagator);
+        }
       }
     }
 
