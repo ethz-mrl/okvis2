@@ -33,6 +33,10 @@ else()
   set(OKVIS_PRIVATE_CXX_FLAGS -Wall -Wpedantic -Wextra)
 endif()
 
+# Keep the directories of linked external shared libraries (e.g. libtorch,
+# which is typically not in a system path) in the RPATH of installed binaries.
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+
 set(BLA_VENDOR Generic)
 find_package(LAPACK REQUIRED)
 

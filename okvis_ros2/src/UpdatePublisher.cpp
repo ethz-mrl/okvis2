@@ -41,6 +41,9 @@
 #include <okvis/ros2/UpdatePublisher.hpp>
 #include <tf2_ros/transform_broadcaster.h>
 #include <tf2_ros/static_transform_broadcaster.h>
+#if __has_include(<rclcpp/version.h>)
+#include <rclcpp/version.h>
+#endif
 
 #include <okvis/FrameTypedefs.hpp>
 
@@ -82,8 +85,14 @@ void UpdatePublisher::setupNode(std::shared_ptr<rclcpp::Node> node)
   updateQueueMaxSize_ = size_t(std::max(0, updateQueueMaxSize));
   updateCallbackGroup_ = node_->create_callback_group(
       rclcpp::CallbackGroupType::MutuallyExclusive, false);
+#if defined(RCLCPP_VERSION_GTE) && RCLCPP_VERSION_GTE(21, 0, 0)
   updateClient_ = node_->create_client<okvis::srv::SendUpdate>(
       "okvis_update", rclcpp::ServicesQoS(), updateCallbackGroup_);
+#else
+  // up to Humble, create_client only takes an rmw_qos_profile_t
+  updateClient_ = node_->create_client<okvis::srv::SendUpdate>(
+      "okvis_update", rmw_qos_profile_services_default, updateCallbackGroup_);
+#endif
   updateExecutor_.add_callback_group(updateCallbackGroup_, node_->get_node_base_interface());
   updateThread_ = std::thread(&UpdatePublisher::sendUpdatesLoop, this);
 
