@@ -87,7 +87,11 @@ class Queue {
 
   /// \brief Tell the queue shut down. This will notify all threads to wake up.
   virtual void Shutdown() final {
+    // set the flag under the mutex, so a waiter cannot miss the wakeup between
+    // checking shutdown_ and calling pthread_cond_wait
+    pthread_mutex_lock(&mutex_);
     shutdown_ = true;
+    pthread_mutex_unlock(&mutex_);
     NotifyAll();
   }
 
@@ -131,22 +135,19 @@ class Queue {
   /// \param[in] max_queue_size Maximum queue size.
   /// \return False if shutdown is requested.
   bool PushBlockingIfFull(const QueueType& value, size_t max_queue_size) {
-    while (!shutdown_) {
-      pthread_mutex_lock(&mutex_);
-      size_t size = queue_.size();
-      if (size >= max_queue_size) {
-        pthread_cond_wait(&condition_full_, &mutex_);
-      }
-      if (size >= max_queue_size) {
-        pthread_mutex_unlock(&mutex_);
-        continue;
-      }
-      queue_.push(value);
-      pthread_cond_signal(&condition_empty_);  // Signal that data is available.
-      pthread_mutex_unlock(&mutex_);
-      return true;
+    pthread_mutex_lock(&mutex_);
+    // pthread_cond_wait may return spuriously, check condition at every return
+    while (!shutdown_ && queue_.size() >= max_queue_size) {
+      pthread_cond_wait(&condition_full_, &mutex_);
     }
-    return false;
+    if (shutdown_) {
+      pthread_mutex_unlock(&mutex_);
+      return false;
+    }
+    queue_.push(value);
+    pthread_cond_signal(&condition_empty_);  // Signal that data is available.
+    pthread_mutex_unlock(&mutex_);
+    return true;
   }
 
   /// \brief Push to the queue. If full, drop the oldest entry.
@@ -185,7 +186,7 @@ class Queue {
     CHECK_NOTNULL(value);
     while (!shutdown_) {
       pthread_mutex_lock(&mutex_);
-      if (queue_.empty()) {
+      if (queue_.empty() && !shutdown_) {
         pthread_cond_wait(&condition_empty_, &mutex_);
       }
       if (queue_.empty()) {
@@ -216,6 +217,7 @@ class Queue {
     }
     *value = queue_.front();
     queue_.pop();
+    pthread_cond_signal(&condition_full_);  // Notify that space is available.
     pthread_mutex_unlock(&mutex_);
     return true;
   }
@@ -282,7 +284,7 @@ class Queue {
     CHECK_NOTNULL(value);
     while (!shutdown_) {
       pthread_mutex_lock(&mutex_);
-      if (queue_.empty()) {
+      if (queue_.empty() && !shutdown_) {
         pthread_cond_wait(&condition_empty_, &mutex_);
       }
       if (queue_.empty()) {
