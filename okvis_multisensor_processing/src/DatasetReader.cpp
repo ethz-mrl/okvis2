@@ -181,9 +181,9 @@ int DatasetReader::readCameraImageCsv(std::string folderString, size_t camIdx,
 
 bool DatasetReader::stopStreaming() {
   // Stop the pipeline
+  streaming_ = false;
   if(processingThread_.joinable()) {
     processingThread_.join();
-    streaming_ = false;
   }
   return true;
 }
